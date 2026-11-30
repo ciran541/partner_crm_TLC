@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { MortgagePackage, MortgagePackageInput, RateScheduleEntry, RateCategory } from '@/lib/types/rates'
 import { formatRateEntry, isSoraStale, soraAgeDays } from '@/lib/insurance/rateSchedule'
-import { effectiveRate } from '@/lib/insurance/rateRecommend'
+import { effectiveRate } from '@/lib/insurance/ratePricing'
 import { fixedRateYears, priorityMin, isOpenTo, applyLoanSizeFilter, matchesPropType, matchesRateType, matchesFeature, stripBankPrefix, packageStyle, shortLoan, RATE_TYPE_OPTIONS, FEATURE_OPTIONS, PRIORITY_BANK_OPTIONS, type PropTypeFilter } from '@/lib/insurance/rateFilters'
 import RatePackageEditorModal from '@/components/insurance/rates/RatePackageEditorModal'
 import { PackageBadges, PackageDetailNotes } from '@/components/insurance/rates/PackageNotices'
@@ -19,6 +19,7 @@ import InlineAlert from '@/components/shared/InlineAlert'
 import Spinner from '@/components/shared/Spinner'
 import { Percent, Plus, Pencil, Copy, Trash2, Search, Lock, LockOpen, Wallet, Building2, X, ChevronDown, RefreshCcw, Upload, Eye, Check, GitCompare } from 'lucide-react'
 import type { SoraRates } from '@/lib/insurance/sora'
+import { useOrgSettings } from '@/lib/settings/useOrgSettings'
 
 // ── Helpers ───────────────────────────────────────────────────────────────
 
@@ -91,10 +92,13 @@ function isRateTypeDisabled(key: string, propType: PropTypeFilter) {
 // ── Page ─────────────────────────────────────────────────────────────────
 
 export default function RatesView({ forceReadOnly = false }: { forceReadOnly?: boolean }) {
+    const settings = useOrgSettings()
     const [admin, setAdmin] = useState(false)
     const [packages, setPackages] = useState<MortgagePackage[]>([])
     const [sora, setSora] = useState<SoraRates | null>(null)
     const [promotions, setPromotions] = useState<BankPromotion[]>([])
+    // Banks with a Priority Banking programme (Admin → Settings → Banks); the built-in list until loaded.
+    const [priorityBankOptions, setPriorityBankOptions] = useState<readonly string[]>(PRIORITY_BANK_OPTIONS)
     const [refreshingSora, setRefreshingSora] = useState(false)
     const [editingBenchmark, setEditingBenchmark] = useState<string | null>(null)
     const [benchmarkInput, setBenchmarkInput] = useState('')
@@ -122,7 +126,7 @@ export default function RatesView({ forceReadOnly = false }: { forceReadOnly?: b
         setLoading(true)
         const res  = await fetch('/api/insurance/rates')
         const json = await res.json()
-        if (res.ok) { setPackages(json.data ?? []); setAdmin(!forceReadOnly && !!json.isAdmin); setSora(json.sora ?? null); setPromotions(json.promotions ?? []) }
+        if (res.ok) { setPackages(json.data ?? []); setAdmin(!forceReadOnly && !!json.isAdmin); setSora(json.sora ?? null); setPromotions(json.promotions ?? []); if (Array.isArray(json.priorityBanks)) setPriorityBankOptions(json.priorityBanks) }
         else setAlert({ type: 'error', message: json.error || 'Failed to load packages' })
         setLoading(false)
     }, [forceReadOnly])
@@ -317,7 +321,7 @@ export default function RatesView({ forceReadOnly = false }: { forceReadOnly?: b
                         {sora
                             ? <span className="text-slate-600 tabular-nums">1M {sora.comp_sora_1m}% · 3M {sora.comp_sora_3m}% <span className="text-slate-400">({sora.published_date ?? sora.value_date})</span></span>
                             : <span className="text-amber-600">not fetched</span>}
-                        {sora && isSoraStale(sora.value_date) && (
+                        {sora && isSoraStale(sora.value_date, settings.soraStaleAfterDays) && (
                             <span className="font-semibold text-amber-600"
                                 title="The daily SORA refresh appears to be failing — floating rates are computed from this old value.">
                                 {soraAgeDays(sora.value_date)}d old
@@ -498,7 +502,7 @@ export default function RatesView({ forceReadOnly = false }: { forceReadOnly?: b
                         <span className="ml-2 text-[9px] font-normal normal-case text-slate-300">Select banks where client holds priority status — unlocks lower min. loan thresholds</span>
                     </p>
                     <div className="flex flex-wrap gap-1.5">
-                        {PRIORITY_BANK_OPTIONS.map(bank => (
+                        {priorityBankOptions.map(bank => (
                             <FilterPill key={bank} active={priorityBanks.has(bank)} color="purple"
                                 onClick={() => setPriorityBanks(prev => toggleSet(prev, bank))}>
                                 {bank}

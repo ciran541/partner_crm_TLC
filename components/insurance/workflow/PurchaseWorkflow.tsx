@@ -42,6 +42,7 @@ import {
     ArrowRight, ClipboardList, Copy, Printer, Circle, Lock, Plus, Trash2,
     Presentation, MessageSquare, Users, Mail,
 } from 'lucide-react'
+import { useOrgSettings } from '@/lib/settings/useOrgSettings'
 
 const DEFAULT_RATE_SCHEDULE: RateScheduleEntry[] = [{ year: 1, type: 'fixed' }]
 const AMORT_RATE_REFS = ['3M SORA', '1M SORA', 'Custom'] as const
@@ -78,6 +79,7 @@ const splitCashCpf = (balance: number, availableCpf: number) => {
 export default function PurchaseWorkflowPanel({
     data, onChange, clientName, clientEmail, caseId, embedded, saving, saved, hasClientName, onContinue,
 }: Props) {
+    const { submission } = useOrgSettings()   // company's bank-submission setup
     const update = (patch: Partial<PurchaseWorkflow>) => onChange({ ...data, ...patch })
     const [proposalOpen, setProposalOpen] = useState(false)
     const [presentationOpen, setPresentationOpen] = useState(false)
@@ -111,7 +113,7 @@ export default function PurchaseWorkflowPanel({
     const [soraForAmort, setSoraForAmort] = useState<SoraRates | null>(null)
 
     useEffect(() => {
-        fetch('/api/insurance/rates')
+        fetch('/api/insurance/rates/sora')
             .then(r => r.json())
             .then(d => { if (d.sora) setSoraForAmort(d.sora) })
             .catch(() => {})
@@ -216,6 +218,7 @@ export default function PurchaseWorkflowPanel({
 
     const actions = nextActions(data.property_type, {
         selectedBank: data.selected_package_snapshot?.bank as string | undefined,
+        submission,
     })
     const actionsDone = data.next_actions_done ?? []
     const toggleAction = (a: string) => {

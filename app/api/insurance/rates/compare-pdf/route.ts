@@ -6,6 +6,7 @@ import { loadPackages } from '@/lib/insurance/ratesCache'
 import { buildCompareReportHtml } from '@/lib/insurance/compareReport'
 import { generatePdf } from '@/lib/email/generatePdf'
 import { rateLimitUser } from '@/lib/rateLimit'
+import { settingsFor } from '@/lib/settings/server'
 
 // POST /api/insurance/rates/compare-pdf
 // Body: { packageIds: string[], loan?: number, tenure?: number }
@@ -60,6 +61,7 @@ export async function POST(request: Request) {
             packages, sora, loan, tenureYears: tenure,
             clientName: typeof body.clientName === 'string' ? body.clientName : undefined,
             advisorName: typeof body.advisorName === 'string' ? body.advisorName : (profile.name ?? undefined),
+            companyName: (await settingsFor(profile)).companyName,
         })
         const pdf = await generatePdf(html)
         return new NextResponse(pdf as unknown as BodyInit, {

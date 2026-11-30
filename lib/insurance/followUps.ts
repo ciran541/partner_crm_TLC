@@ -13,12 +13,18 @@
  * 20261124000000_follow_up_required.sql. AUTO_REMARKS is mirrored there —
  * change both together (followUps.test.ts pins the wording).
  *
+ * Company settings (20261220000000_org_settings.sql, lib/settings/schema.ts):
+ * the remarks and the lock-in month counts are admin settings now. The
+ * constants below are the DEFAULTS; every function takes the company's value
+ * as an optional last argument and falls back to the default, so a caller
+ * that doesn't pass settings behaves exactly as before.
+ *
  * Pure: no React, no network.
  */
 
 import type { ClosedWonData, PipelineStage } from '@/lib/types'
 
-/** Pre-filled remark per stage. Inactive has none yet (product decision: later). */
+/** Default pre-filled remark per stage. Inactive has none yet (product decision: later). */
 export const AUTO_REMARKS: Partial<Record<PipelineStage, string>> = {
     'Touched Base': 'Engage Prospect',
     'Pending Docs': 'Obtain Documents',
@@ -29,7 +35,11 @@ export const AUTO_REMARKS: Partial<Record<PipelineStage, string>> = {
     'Closed Lost': 'Closed Lost Previously. To Revisit',
 }
 
-export function autoRemark(stage: string | null | undefined): string {
+/** The pre-filled remark for a stage. `remarks` = the company's setting; a stage it
+ *  sets to '' has no remark, a stage it doesn't mention uses the default. */
+export function autoRemark(stage: string | null | undefined, remarks?: Partial<Record<string, string>>): string {
+    const own = remarks?.[stage as string]
+    if (own !== undefined) return own.trim()
     return AUTO_REMARKS[stage as PipelineStage] ?? ''
 }
 
@@ -90,7 +100,8 @@ export const CLOSED_WON_FALLBACK_YEARS = 2
 
 // ─── Lock-in limit (agreed 2026-11-24) ───────────────────────────────────────
 //
-// A Closed Won or Inactive client's follow-up can't be later than 2 months before
+// A Closed Won or Inactive client's follow-up can't be later than N months (company
+// setting lockInLimitMonths, default 2) before
 // their lock-in ends: after that they've usually been approached elsewhere. The
 // limit lifts on the day it arrives, so an agent told "call me in two weeks"
 // isn't left with no date they can save. Open stages aren't limited.
@@ -113,16 +124,18 @@ export function caseLockInEnd(c: LockInCase): string | null {
 }
 
 /** Latest follow-up allowed for this lock-in end; null = no limit (none known, or already reached). */
-export function lockInLimit(lockInEnd: string | null | undefined, today: string): string | null {
+export function lockInLimit(lockInEnd: string | null | undefined, today: string, limitMonths = LOCKIN_LIMIT_MONTHS): string | null {
     if (!lockInEnd) return null
-    const limit = addMonths(lockInEnd, -LOCKIN_LIMIT_MONTHS)
+    const limit = addMonths(lockInEnd, -limitMonths)
     return limit > today ? limit : null
 }
 
 /** The limit for a case once it is in `stage` (defaults to its current stage). */
-export function followUpLimit(c: LockInCase, today: string, stage: string | null | undefined = c.stage): string | null {
+export function followUpLimit(
+    c: LockInCase, today: string, stage: string | null | undefined = c.stage, limitMonths = LOCKIN_LIMIT_MONTHS,
+): string | null {
     if (stage !== 'Closed Won' && stage !== 'Inactive') return null
-    return lockInLimit(caseLockInEnd({ ...c, stage }), today)
+    return lockInLimit(caseLockInEnd({ ...c, stage }), today, limitMonths)
 }
 
 /**
@@ -130,9 +143,11 @@ export function followUpLimit(c: LockInCase, today: string, stage: string | null
  * new lock-in ends, else CLOSED_WON_FALLBACK_YEARS out. Never earlier than
  * tomorrow — a past default would land straight in "Overdue".
  */
-export function defaultClosedWonFollowUp(closedAt: string, lockInEnd: string | null | undefined, today: string): string {
+export function defaultClosedWonFollowUp(
+    closedAt: string, lockInEnd: string | null | undefined, today: string, leadMonths = LOCKIN_LEAD_MONTHS,
+): string {
     const candidate = lockInEnd
-        ? addMonths(lockInEnd, -LOCKIN_LEAD_MONTHS)
+        ? addMonths(lockInEnd, -leadMonths)
         : addMonths(closedAt, CLOSED_WON_FALLBACK_YEARS * 12)
     const tomorrow = addDays(today, 1)
     return candidate < tomorrow ? tomorrow : candidate
@@ -143,9 +158,9 @@ export function defaultClosedWonFollowUp(closedAt: string, lockInEnd: string | n
  * LOCKIN_LEAD_MONTHS before a known future lock-in end, otherwise today — so
  * the agent sees it in "Today" and decides.
  */
-export function defaultNewCaseFollowUp(lockInEnd: string | null | undefined, today: string): string {
+export function defaultNewCaseFollowUp(lockInEnd: string | null | undefined, today: string, leadMonths = LOCKIN_LEAD_MONTHS): string {
     if (lockInEnd) {
-        const lead = addMonths(lockInEnd, -LOCKIN_LEAD_MONTHS)
+        const lead = addMonths(lockInEnd, -leadMonths)
         if (lead > today) return lead
     }
     return today

@@ -3,11 +3,12 @@
 import { useState } from 'react'
 import Modal from '@/components/shared/Modal'
 import { postJson } from '@/components/admin/ui'
-import { CORRECTION_FEE } from '@/lib/insurance/commission'
 import type { Case } from '@/lib/types'
+import { useOrgSettings } from '@/lib/settings/useOrgSettings'
 
 /** Admin: send a Closed Won case back to the agent to fix. To fix it yourself, use Edit case. */
 export default function CorrectionModal({ caseData, onClose, onDone }: { caseData: Case; onClose: () => void; onDone: (updated: Case) => void }) {
+    const { correctionFee } = useOrgSettings()
     const [reason, setReason] = useState('')
     const [charge, setCharge] = useState(true)
     const [busy, setBusy] = useState(false)
@@ -28,7 +29,7 @@ export default function CorrectionModal({ caseData, onClose, onDone }: { caseDat
                 <label className="block text-sm font-semibold text-slate-700">Reason
                     <textarea className="w-full border border-slate-200 rounded-lg p-3 mt-1 font-normal" rows={3} maxLength={2000} value={reason} onChange={e => setReason(e.target.value)} disabled={busy} />
                 </label>
-                <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="w-5 h-5" checked={charge} onChange={e => setCharge(e.target.checked)} disabled={busy} /> Deduct the ${CORRECTION_FEE} correction fee</label>
+                <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="w-5 h-5" checked={charge} onChange={e => setCharge(e.target.checked)} disabled={busy} /> Deduct the ${correctionFee} correction fee</label>
                 {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
                 <div className="flex justify-end gap-2">
                     <button type="button" onClick={onClose} disabled={busy} className="min-h-[44px] px-4 text-sm font-semibold text-slate-500">Cancel</button>

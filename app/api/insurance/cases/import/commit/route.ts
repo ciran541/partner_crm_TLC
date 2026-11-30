@@ -4,6 +4,7 @@ import { createServerSupabaseClient } from '@/lib/supabase/server'
 import { validateIntake, intakeToCaseRow, mobileKey, type RawIntake } from '@/lib/insurance/caseIntake'
 import { loadBankNames, ownMobileIndex } from '@/lib/insurance/caseIntakeServer'
 import { MAX_ROWS } from '@/lib/insurance/sheetImport'
+import { loadOrgSettings } from '@/lib/settings/server'
 
 /**
  * POST /api/insurance/cases/import/commit — mass upload, step 3: SAVE the rows
@@ -39,18 +40,18 @@ export async function POST(request: Request) {
     if (rows.length > MAX_ROWS) return NextResponse.json({ error: `Up to ${MAX_ROWS} clients per upload.` }, { status: 400 })
 
     const db = await createServerSupabaseClient()
-    const [banks, existing] = await Promise.all([loadBankNames(db), ownMobileIndex(db, auth.userId)])
+    const [banks, existing, { settings }] = await Promise.all([loadBankNames(db), ownMobileIndex(db, auth.userId), loadOrgSettings(auth.orgId)])
 
     const toInsert: ReturnType<typeof intakeToCaseRow>[] = []
     let skipped = 0
     const seen = new Set<string>()
     for (const raw of rows) {
-        const r = validateIntake(raw, banks)
+        const r = validateIntake(raw, banks, { lockInLimitMonths: settings.lockInLimitMonths, leadSources: settings.leadSources })
         if (!r.ok) { skipped++; continue }
         const key = mobileKey(r.value.client_mobile)
         if (existing.has(key) || seen.has(key)) { skipped++; continue }
         seen.add(key)
-        toInsert.push(intakeToCaseRow(r.value, auth.userId))
+        toInsert.push(intakeToCaseRow(r.value, auth.userId, undefined, settings.lockInLeadMonths))
     }
 
     let created = 0

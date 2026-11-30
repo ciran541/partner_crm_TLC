@@ -8,7 +8,7 @@
  */
 
 import type { RefiPropertyType, RefiCost, RefiConsiderationsInput } from '@/lib/insurance/refiCalc'
-import { submissionChecklist } from '@/lib/insurance/bankSubmission'
+import { submissionChecklist, type SubmissionSettings } from '@/lib/insurance/bankSubmission'
 
 export interface RefiRemarkContext {
     propertyType?: RefiPropertyType
@@ -108,10 +108,12 @@ export function refiNextActions(ctx: {
     buc?: boolean
     considerations?: RefiConsiderationsInput
     selectedBank?: string
+    /** Company setting settings.submission (default: TLC's). */
+    submission?: SubmissionSettings
 }): string[] {
     // Once a digital bank has been picked, the case has moved past advising into
     // submission — the digital checklist replaces the generic advisory steps.
-    const submission = submissionChecklist(ctx.selectedBank)
+    const submission = submissionChecklist(ctx.selectedBank, ctx.submission)
     if (submission) return submission
 
     const actions = [

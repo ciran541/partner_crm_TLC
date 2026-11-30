@@ -15,11 +15,17 @@
  * Bank names in a package snapshot are free-text (admins type them during rate
  * ingestion), so we normalise to a canonical key with aliases before classifying.
  * Manual banks (DBS/BOC/SBI) fall through to the existing generic steps for now.
+ *
+ * Which bank is digital and the checklist's wording are a COMPANY SETTING
+ * (settings.submission, Admin → Settings → Bank submissions, 2026-11-30):
+ * DEFAULT_SUBMISSION below is TLC's setup and the default. Every function takes
+ * the company's config as its last argument.
  */
 
 export type BankSubmissionMode = 'digital' | 'manual' | 'tbc'
 
 // Canonical key → submission mode. Keys are the normalised form (see normalizeBankKey).
+// The default; the company's own map is settings.submission.modes.
 const BANK_SUBMISSION_MODE: Record<string, BankSubmissionMode> = {
     ocbc: 'digital',
     uob: 'digital',
@@ -55,9 +61,33 @@ export function normalizeBankKey(bank?: string): string {
     return s
 }
 
+/** The company's bank-submission setup: mode per bank key + the digital steps ({bank} = the bank's name). */
+export interface SubmissionSettings {
+    modes: Record<string, BankSubmissionMode>
+    digitalSteps: string[]
+}
+
+/** TLC's setup = the default (the wording signed off with the digital checklist). */
+export const DEFAULT_SUBMISSION: SubmissionSettings = {
+    modes: { ...BANK_SUBMISSION_MODE },
+    digitalSteps: [
+        '{bank} banker will be in touch and email you the digital application link',
+        'Upon completion of the application, allow ~5 working days for loan approval',
+        "After accepting the Letter of Offer, choose a law firm on {bank}'s panel",
+        'The law firm handles the conveyancing and disbursement of the loan from there',
+    ],
+}
+
+/** Display names for the bank keys (Settings, Audit Log). */
+const BANK_KEY_LABELS: Record<string, string> = {
+    ocbc: 'OCBC', uob: 'UOB', scb: 'Standard Chartered', hsbc: 'HSBC', maybank: 'Maybank', dbs: 'DBS',
+    boc: 'Bank of China', sbi: 'State Bank of India', cimb: 'CIMB', citi: 'Citibank', rhb: 'RHB',
+}
+export const bankKeyLabel = (key: string) => BANK_KEY_LABELS[key] ?? key
+
 // Unknown / unclassified banks are treated as 'tbc' (no auto-checklist yet).
-export function bankSubmissionMode(bank?: string): BankSubmissionMode {
-    return BANK_SUBMISSION_MODE[normalizeBankKey(bank)] ?? 'tbc'
+export function bankSubmissionMode(bank?: string, cfg: SubmissionSettings = DEFAULT_SUBMISSION): BankSubmissionMode {
+    return cfg.modes[normalizeBankKey(bank)] ?? 'tbc'
 }
 
 // A borrower, as far as the workflow guidance cares. Employment drives which income
@@ -93,13 +123,8 @@ export function realBorrowers(borrowers?: SubmissionBorrower[]): { b: Submission
  * the client the link; the client's documents are covered by the "Documents to
  * prepare" section, so this stays purely about the flow.
  */
-export function digitalSubmissionActions(bankDisplay: string): string[] {
-    return [
-        `${bankDisplay} banker will be in touch and email you the digital application link`,
-        'Upon completion of the application, allow ~5 working days for loan approval',
-        `After accepting the Letter of Offer, choose a law firm on ${bankDisplay}'s panel`,
-        'The law firm handles the conveyancing and disbursement of the loan from there',
-    ]
+export function digitalSubmissionActions(bankDisplay: string, steps: string[] = DEFAULT_SUBMISSION.digitalSteps): string[] {
+    return steps.map(s => s.split('{bank}').join(bankDisplay))
 }
 
 /**
@@ -109,7 +134,7 @@ export function digitalSubmissionActions(bankDisplay: string): string[] {
  * manual/tbc/unpicked, so callers fall back to their generic advisory steps (refi /
  * purchase) or show nothing (equity loan / decoupling).
  */
-export function submissionChecklist(bank?: string): string[] | null {
-    if (bankSubmissionMode(bank) !== 'digital') return null
-    return digitalSubmissionActions((bank ?? '').trim())
+export function submissionChecklist(bank?: string, cfg: SubmissionSettings = DEFAULT_SUBMISSION): string[] | null {
+    if (bankSubmissionMode(bank, cfg) !== 'digital') return null
+    return digitalSubmissionActions((bank ?? '').trim(), cfg.digitalSteps)
 }

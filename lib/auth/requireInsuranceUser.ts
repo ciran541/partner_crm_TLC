@@ -2,9 +2,10 @@ import { NextResponse } from 'next/server'
 import { getServerUser } from './getUser'
 import { canAccessInsurance, isAdmin } from '@/lib/permissions'
 import type { UserRole } from '@/lib/types/shared'
+import { orgIdOf } from '@/lib/settings/server'
 
 type InsuranceGuardResult =
-    | { authorized: true; userId: string; role: UserRole; isAdmin: boolean }
+    | { authorized: true; userId: string; role: UserRole; isAdmin: boolean; orgId: string }
     | { authorized: false; response: NextResponse }
 
 /**
@@ -22,5 +23,5 @@ export async function requireInsuranceUser(): Promise<InsuranceGuardResult> {
         return { authorized: false, response: NextResponse.json({ error: 'Forbidden' }, { status: 403 }) }
     }
 
-    return { authorized: true, userId: user.id, role: profile.role, isAdmin: isAdmin(profile.role) }
+    return { authorized: true, userId: user.id, role: profile.role, isAdmin: isAdmin(profile.role), orgId: orgIdOf(profile) }
 }

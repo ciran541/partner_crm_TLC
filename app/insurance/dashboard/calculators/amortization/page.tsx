@@ -160,7 +160,7 @@ function AmortizationCalculator() {
     const [sora, setSora] = useState<SoraRates | null>(null)
 
     useEffect(() => {
-        fetch('/api/insurance/rates')
+        fetch('/api/insurance/rates/sora')
             .then(r => r.json())
             .then(d => { if (d.sora) setSora(d.sora) })
             .catch(() => {})

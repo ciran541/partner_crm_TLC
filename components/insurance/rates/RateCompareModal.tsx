@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react'
 import { MortgagePackage, RateScheduleEntry } from '@/lib/types/rates'
 import { formatRateEntry } from '@/lib/insurance/rateSchedule'
-import { effectiveRate, projectPackage } from '@/lib/insurance/rateRecommend'
+import { effectiveRate, projectPackage } from '@/lib/insurance/ratePricing'
 import { shortLoan, stripBankPrefix, packageStyle } from '@/lib/insurance/rateFilters'
 import type { SoraRates } from '@/lib/insurance/sora'
 import { X, Lock, LockOpen, GitCompare, Download, Mail, Loader2 } from 'lucide-react'

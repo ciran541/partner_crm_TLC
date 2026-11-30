@@ -2,8 +2,9 @@ import { NextResponse } from 'next/server'
 import { getServerUser } from '@/lib/auth/getUser'
 import { canAccessInsurance, canAccessProperty, isAdmin } from '@/lib/permissions'
 import { loadPromotions } from '@/lib/insurance/promotionsCache'
-import { todaySgt } from '@/lib/insurance/promotions'
+import { todaySgt, forAgent } from '@/lib/insurance/promotions'
 import type { BankPromotion } from '@/lib/types/promotions'
+import { guardDataRead } from '@/lib/security/dataReads'
 
 // GET /api/insurance/promotions
 // Live + upcoming bank promotions on their own, for surfaces that need them
@@ -24,6 +25,9 @@ export async function GET() {
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
+    // Started now, awaited after the data load so the check overlaps it.
+    const guard = guardDataRead(user.id, 'promotions', isAdmin(profile.role))
+
     let all: BankPromotion[]
     try {
         all = await loadPromotions()
@@ -34,12 +38,16 @@ export async function GET() {
         return NextResponse.json({ data: [] })
     }
 
+    const limited = await guard
+    if (limited) return limited
     const admin_ = isAdmin(profile.role)
     const today = todaySgt()
-    const data = all.filter(p =>
-        (admin_ || p.status === 'published') &&
-        (!p.ends_on || p.ends_on >= today),
-    )
+    const data = all
+        .filter(p =>
+            (admin_ || p.status === 'published') &&
+            (!p.ends_on || p.ends_on >= today),
+        )
+        .map(p => admin_ ? p : forAgent(p))
 
     return NextResponse.json({ data })
 }

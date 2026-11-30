@@ -3,16 +3,18 @@
 import { useEffect, useState } from 'react'
 import { PencilLine } from 'lucide-react'
 import { caseFieldLabel, caseFieldValue } from '@/lib/insurance/caseFields'
+import { useOrgSettings } from '@/lib/settings/useOrgSettings'
 
 export interface AdminEdit { reason?: string; fee?: number; mode?: string; changes?: Record<string, { from: unknown; to: unknown }> }
 
 /** The changes in one admin edit: "Bank: DBS → UOB". */
 export function ChangeList({ edit }: { edit: AdminEdit }) {
+    const { leadSources } = useOrgSettings()
     return (
         <>
             {edit.mode === 'reopen' && <p>Sent back to the agent</p>}
             {Object.entries(edit.changes ?? {}).map(([k, v]) => (
-                <p key={k} className="break-words"><span className="font-semibold">{caseFieldLabel(k)}:</span> <span className="text-slate-500">{caseFieldValue(v.from)}</span> → {caseFieldValue(v.to)}</p>
+                <p key={k} className="break-words"><span className="font-semibold">{caseFieldLabel(k)}:</span> <span className="text-slate-500">{caseFieldValue(v.from, leadSources)}</span> → {caseFieldValue(v.to, leadSources)}</p>
             ))}
             {!!edit.fee && <p className="text-red-600">${edit.fee} correction fee</p>}
             {edit.reason && <p className="italic">&ldquo;{edit.reason}&rdquo;</p>}

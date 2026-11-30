@@ -4,6 +4,11 @@ vi.mock('@/lib/auth/requireAdmin', () => ({ requireAdminUser: mocks.auth }))
 vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: () => ({ from: mocks.from, rpc: mocks.rpc }) }))
 vi.mock('@/lib/insurance/sora', () => ({ getCurrentSora: async () => null }))
 vi.mock('@/lib/google/syncFollowUpInsurance', () => ({ syncInsuranceFollowUp: vi.fn().mockResolvedValue(undefined) }))
+// The fee comes from the case owner's company settings; the defaults ($50) here.
+vi.mock('@/lib/settings/server', async () => {
+    const { DEFAULT_SETTINGS } = await vi.importActual<typeof import('@/lib/settings/schema')>('@/lib/settings/schema')
+    return { loadOrgSettings: async () => ({ settings: DEFAULT_SETTINGS, updatedAt: null }), orgIdOfUser: async () => 'org-id' }
+})
 import { POST } from '@/app/api/admin/insurance/cases/[id]/correction/route'
 import { PATCH } from '@/app/api/admin/insurance/cases/[id]/route'
 
@@ -15,6 +20,8 @@ beforeEach(() => { vi.resetAllMocks(); mocks.auth.mockResolvedValue({ authorized
 
 // Paid / stale / wrong-stage rules are enforced inside admin_edit_case().
 describe('send back to agent', () => {
+    // The route looks up the case owner to find their company's fee.
+    beforeEach(() => mocks.from.mockReturnValue({ select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), maybeSingle: vi.fn().mockResolvedValue({ data: { created_by: 'agent' } }) }))
     it('rejects unauthorized callers before touching the case', async () => {
         deny()
         expect((await POST(request(input), context)).status).toBe(403)

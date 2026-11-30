@@ -23,6 +23,7 @@ import { generatePdf } from '@/lib/email/generatePdf'
 import { sendWorkflowReport } from '@/lib/email/sendWorkflowReport'
 import { getCurrentSora } from '@/lib/insurance/sora'
 import { checkBorrowerAges } from '@/lib/insurance/loanCalc'
+import { settingsFor } from '@/lib/settings/server'
 
 // POST /api/insurance/cases/[id]/send-report
 // Generates a PDF from the case's workflow data and emails it to the client.
@@ -71,6 +72,8 @@ export async function POST(
     const agentName: string = profile.name ?? agentProfile?.name ?? ''
     const agentEmail: string | undefined = user.email ?? undefined
 
+    // Company setting: shown on the plan's cover and as the email sender.
+    const { companyName } = await settingsFor(profile)
     let html: string
     const caseType = row.case_type as string
 
@@ -111,6 +114,7 @@ export async function POST(
         html = buildRefiPresentationHtml({
             clientName: row.client_name ?? undefined,
             advisorName: agentName || undefined,
+            companyName,
             propertyLabel: meta?.label ?? 'Property',
             currentBank: wf.current_bank,
             currentRatePct: wf.current_rate,
@@ -145,6 +149,7 @@ export async function POST(
         html = buildPurchasePresentationHtml({
             clientName: row.client_name ?? undefined,
             advisorName: agentName || undefined,
+            companyName,
             propertyLabel: PURCHASE_PROPERTY_LABELS[wf.property_type ?? ''] ?? 'Property',
             price,
             referenceRate: wf.reference_rate,
@@ -166,6 +171,7 @@ export async function POST(
         html = buildDecouplePresentationHtml({
             clientName: row.client_name ?? undefined,
             advisorName: agentName || undefined,
+            companyName,
             propertyLabel: DECOUPLE_PROPERTY_LABELS[wf.property_type ?? ''] ?? 'Property',
             propertyValuation: wf.property_valuation ?? 0,
             buyerShare: wf.buyer_share ?? 50,
@@ -178,6 +184,7 @@ export async function POST(
         html = buildEquityLoanPresentationHtml({
             clientName: row.client_name ?? undefined,
             advisorName: agentName || undefined,
+            companyName,
             workflow: wf,
             sora: await getCurrentSora(),
         })
@@ -194,6 +201,7 @@ export async function POST(
             clientName: row.client_name ?? undefined,
             agentEmail,
             agentName: agentName || undefined,
+            companyName,
             caseType: caseType as 'Refinancing' | 'Purchase' | 'Decouple' | 'Equity Loan',
             pdfBuffer,
         })

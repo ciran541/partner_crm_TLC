@@ -243,19 +243,24 @@ describe('SQL ↔ TypeScript parity', () => {
             })
         })
 
+        // Inactive (past clients parked for follow-up, 20261118000000) is counted
+        // on its own, not in the case totals or loan volume.
+        const live = () => pipeline().filter(c => c.stage !== 'Inactive')
+
         it('counts match', () => {
-            const p = pipeline()
+            const p = live()
             expect(summary.total_cases).toBe(p.length)
             expect(summary.active_cases).toBe(
                 p.filter(c => c.stage !== 'Closed Won' && c.stage !== 'Closed Lost').length,
             )
+            expect(summary.inactive_cases).toBe(pipeline().filter(c => c.stage === 'Inactive').length)
             expect(summary.closed_won).toBe(p.filter(c => c.stage === 'Closed Won').length)
             expect(summary.closed_lost).toBe(p.filter(c => c.stage === 'Closed Lost').length)
         })
 
-        it('loan volume spans all non-draft cases, including Closed Lost', () => {
+        it('loan volume spans all non-draft, non-Inactive cases, including Closed Lost', () => {
             expect(money(summary.volume)).toBe(
-                money(pipeline().reduce((s, c) => s + caseLoanBase(c), 0)),
+                money(live().reduce((s, c) => s + caseLoanBase(c), 0)),
             )
         })
 

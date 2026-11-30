@@ -10,12 +10,13 @@ import RateScheduleEditor from '@/components/insurance/RateScheduleEditor'
 import { FIELD, money, postJson } from '@/components/admin/ui'
 import { supabase } from '@/lib/supabase/client'
 import { loanSpecsFor } from '@/lib/insurance/closedWon'
-import { CORRECTION_FEE, caseLoanBase, commissionWithFee } from '@/lib/insurance/commission'
-import { LEAD_SOURCES } from '@/lib/insurance/leadSources'
+import { caseLoanBase, caseTerms, commissionWithFee, currentTerms } from '@/lib/insurance/commission'
+import { pickableLeadSources } from '@/lib/insurance/leadSources'
 import { INACTIVE_STAGE, OPEN_STAGES, stageLabel } from '@/lib/insurance/stages'
 import type { Case, CaseType, ClosedLoanKind, LoDocument } from '@/lib/types'
 import type { RateScheduleEntry } from '@/lib/types/rates'
 import { askConfirm } from '@/components/shared/ConfirmDialog'
+import { useOrgSettings } from '@/lib/settings/useOrgSettings'
 
 const TYPES: CaseType[] = ['Purchase', 'Refinancing', 'Decouple', 'Equity Loan', 'Divorce']
 const MINOR = ['client_name', 'client_mobile', 'client_email', 'lead_source', 'lead_source_other', 'referred_bankers', 'follow_up_date', 'follow_up_remark', 'remarks']
@@ -31,6 +32,10 @@ const NUMS = ['loan_size', 'existing_loan_amount', 'property_price'] as const
  * The server re-checks every rule (PATCH /api/admin/insurance/cases/[id]).
  */
 export default function EditCaseModal({ c, onClose, onSaved }: { c: Case; onClose: () => void; onSaved: (c: Case) => void }) {
+    const orgSettings = useOrgSettings()
+    const { leadSources, correctionFee } = orgSettings
+    // A closed case keeps the terms it closed on; edits never change them.
+    const terms = caseTerms(c, currentTerms(orgSettings))
     const closed = c.stage === 'Closed Won'
     const closable = closed || c.stage === 'Closed Lost'
     const cw = c.closed_won_data ?? {}
@@ -76,11 +81,12 @@ export default function EditCaseModal({ c, onClose, onSaved }: { c: Case; onClos
 
     // What the agent will be paid, before and after.
     const fee = Number(c.correction_fee ?? 0)
-    const before = commissionWithFee(caseLoanBase(c), fee).agent
+    const before = commissionWithFee(caseLoanBase(c), fee, terms).agent
     const after = commissionWithFee(
         sendClosing && loanList.length ? loanList.reduce((s, l) => s + (l.amount || 0), 0)
             : caseLoanBase({ ...c, ...(changes as Partial<Case>) } as Case),
-        fee + (charge ? CORRECTION_FEE : 0),
+        fee + (charge ? correctionFee : 0),
+        terms,
     ).agent
     const moves = Math.abs(after - before) > 0.005
     const paid = Number(c.commission_paid_total ?? 0) !== 0
@@ -129,7 +135,7 @@ export default function EditCaseModal({ c, onClose, onSaved }: { c: Case; onClos
                 <div className="grid sm:grid-cols-2 gap-3">
                     {input('client_name', 'Name')}{input('client_mobile', 'Mobile')}{input('client_email', 'Email', 'email')}
                     <label className="block text-xs font-semibold text-slate-600">Lead source
-                        <select value={f.lead_source} onChange={e => set('lead_source', e.target.value)} className={`${FIELD} w-full mt-1 block font-normal`}><option value="">Not set</option>{LEAD_SOURCES.map(s => <option key={s.value} value={s.value}>{s.label}</option>)}</select>
+                        <select value={f.lead_source} onChange={e => set('lead_source', e.target.value)} className={`${FIELD} w-full mt-1 block font-normal`}><option value="">Not set</option>{pickableLeadSources(c.lead_source, leadSources).map(s => <option key={s.value} value={s.value}>{s.label}</option>)}</select>
                     </label>
                     {f.lead_source === 'others' && input('lead_source_other', 'Other source')}
                 </div>
@@ -192,7 +198,7 @@ export default function EditCaseModal({ c, onClose, onSaved }: { c: Case; onClos
                         <label className="block text-xs font-semibold text-amber-900">Reason {major || charge ? '(the agent sees this)' : '(optional)'}
                             <textarea value={reason} maxLength={2000} rows={2} onChange={e => setReason(e.target.value)} className="w-full mt-1 block rounded-lg border border-amber-200 bg-white p-3 text-sm font-normal text-slate-700" />
                         </label>
-                        {closed && <label className="flex items-center gap-2 text-sm text-amber-900"><input type="checkbox" className="w-5 h-5" checked={charge} onChange={e => setCharge(e.target.checked)} /> Deduct the ${CORRECTION_FEE} correction fee from the agent</label>}
+                        {closed && <label className="flex items-center gap-2 text-sm text-amber-900"><input type="checkbox" className="w-5 h-5" checked={charge} onChange={e => setCharge(e.target.checked)} /> Deduct the ${correctionFee} correction fee from the agent</label>}
                         {moves && <p className="text-sm font-semibold text-amber-900 flex gap-2"><AlertTriangle size={16} className="shrink-0 mt-0.5" /> {closed ? 'Agent share' : 'Potential agent share'} changes from {money(before)} to {money(after)}.</p>}
                     </div>
                 )}

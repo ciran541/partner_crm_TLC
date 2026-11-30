@@ -13,8 +13,8 @@
 import type { CaseType, PipelineStage } from '@/lib/types'
 import { CREATABLE_STAGES, OPEN_STAGES } from '@/lib/insurance/stages'
 import { todaySgt } from '@/lib/insurance/promotions'
-import { defaultNewCaseFollowUp, followUpLimit } from '@/lib/insurance/followUps'
-import { LEAD_SOURCES, matchLeadSource, type LeadSource } from '@/lib/insurance/leadSources'
+import { defaultNewCaseFollowUp, followUpLimit, LOCKIN_LIMIT_MONTHS, LOCKIN_LEAD_MONTHS } from '@/lib/insurance/followUps'
+import { activeLeadSources, matchLeadSource, type LeadSourceInfo } from '@/lib/insurance/leadSources'
 
 // ─── Options ─────────────────────────────────────────────────────────────────
 
@@ -60,7 +60,7 @@ export interface CaseIntake {
     lock_in_end_date?: string   // YYYY-MM-DD
     follow_up_date?: string     // YYYY-MM-DD
     remarks?: string
-    lead_source?: LeadSource    // where the lead came from (lib/insurance/leadSources.ts)
+    lead_source?: string        // code of a company lead source (lib/insurance/leadSources.ts)
     lead_source_other?: string  // free text when lead_source = 'others'
 }
 
@@ -199,8 +199,9 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 export function validateIntake(
     raw: RawIntake,
     banks: readonly string[] = [],
-    /** New Case requires a lead source; mass upload may leave it blank ("Not set"). */
-    opts: { requireLeadSource?: boolean } = {},
+    /** New Case requires a lead source; mass upload may leave it blank ("Not set").
+     *  lockInLimitMonths / leadSources = the company settings (defaults: 2, built-in list). */
+    opts: { requireLeadSource?: boolean; lockInLimitMonths?: number; leadSources?: readonly LeadSourceInfo[] } = {},
 ): IntakeResult {
     // One message per field (the first problem found), so the review screen can
     // highlight the exact cell; `errors` is the same messages as a flat list.
@@ -346,9 +347,10 @@ export function validateIntake(
     }
     const lock_in_end_date = date('lock_in_end_date', 'Lock-in end date')
     const follow_up_date = date('follow_up_date', 'Follow-up date')
-    const fuLimit = followUpLimit({ stage: stage ?? DEFAULT_STAGE, lock_in_end_date }, todaySgt())
+    const limitMonths = opts.lockInLimitMonths ?? LOCKIN_LIMIT_MONTHS
+    const fuLimit = followUpLimit({ stage: stage ?? DEFAULT_STAGE, lock_in_end_date }, todaySgt(), undefined, limitMonths)
     if (follow_up_date && fuLimit && follow_up_date > fuLimit) {
-        fail('follow_up_date', `Follow-up can't be later than ${fuLimit.split('-').reverse().join('/')} (2 months before the lock-in ends)`)
+        fail('follow_up_date', `Follow-up can't be later than ${fuLimit.split('-').reverse().join('/')} (${limitMonths} month${limitMonths === 1 ? '' : 's'} before the lock-in ends)`)
     }
 
     const property_type = matchPropertyType(raw.property_type)
@@ -361,9 +363,9 @@ export function validateIntake(
     // a person's name…). On a mass upload an unrecognised one becomes "Others"
     // with the original text kept as the detail, so the row still imports; the
     // New Case form (a dropdown) must send a real one.
-    const matchedSource = matchLeadSource(raw.lead_source)
+    const matchedSource = matchLeadSource(raw.lead_source, opts.leadSources)
     const lead_source = matchedSource === null && !opts.requireLeadSource ? 'others' : matchedSource
-    if (lead_source === null) fail('lead_source', `Lead source "${text(raw.lead_source)}" isn't one of: ${LEAD_SOURCES.map(s => s.label).join(', ')}`)
+    if (lead_source === null) fail('lead_source', `Lead source "${text(raw.lead_source)}" isn't one of: ${activeLeadSources(opts.leadSources).map(s => s.label).join(', ')}`)
     else if (lead_source === undefined && opts.requireLeadSource) fail('lead_source', 'Lead source is required')
     const lead_source_other = lead_source !== 'others' ? undefined
         : (text(raw.lead_source_other) || (matchedSource === null ? text(raw.lead_source) : '') || undefined)
@@ -474,7 +476,8 @@ export function workflowPrefill(c: CaseIntake): Record<string, unknown> {
  * based on for that case type (caseLoanBase() in commission.ts): the existing
  * loan for refinancing / equity, loan_size otherwise.
  */
-export function intakeToCaseRow(c: CaseIntake, createdBy: string, today: string = todaySgt()) {
+/** `leadMonths` = the company's lockInLeadMonths setting (default 3). */
+export function intakeToCaseRow(c: CaseIntake, createdBy: string, today: string = todaySgt(), leadMonths = LOCKIN_LEAD_MONTHS) {
     const usesExisting = c.case_type === 'Refinancing' || c.case_type === 'Equity Loan'
     return {
         created_by: createdBy,
@@ -493,7 +496,7 @@ export function intakeToCaseRow(c: CaseIntake, createdBy: string, today: string 
         lock_in_end_date: c.lock_in_end_date ?? null,
         // Every case needs a follow-up (followUps.ts). Left blank → 3 months
         // before a known lock-in end, else today, so it shows up in the Action Centre.
-        follow_up_date: c.follow_up_date ?? defaultNewCaseFollowUp(c.lock_in_end_date, today),
+        follow_up_date: c.follow_up_date ?? defaultNewCaseFollowUp(c.lock_in_end_date, today, leadMonths),
         clawback_end_date: c.clawback_end_date ?? null,
         remarks: c.remarks ?? null,
         lead_source: c.lead_source ?? null,

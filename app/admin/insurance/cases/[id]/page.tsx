@@ -33,6 +33,8 @@ import CorrectionModal from '@/components/insurance/cases/CorrectionModal'
 import CorrectionNotice from '@/components/insurance/cases/CorrectionNotice'
 import RecordPayoutModal from '@/components/insurance/earnings/RecordPayoutModal'
 import type { Case } from '@/lib/types'
+import { useOrgSettings } from '@/lib/settings/useOrgSettings'
+import { currentTerms } from '@/lib/insurance/commission'
 
 type CaseRow = Case & { profiles?: { id: string; name: string } | null }
 
@@ -92,6 +94,9 @@ function Field({ label, value }: { label: string; value?: string | null }) {
 }
 
 export default function AdminInsuranceCaseDetail() {
+    const orgSettings = useOrgSettings()
+    const { leadSources } = orgSettings
+    const terms = currentTerms(orgSettings)
     const router = useRouter()
     const params = useParams()
     const id = params?.id as string
@@ -148,10 +153,11 @@ export default function AdminInsuranceCaseDetail() {
 
     const badge = stageBadge(c.stage)
     const loan = caseLoanBase(c)
-    const comm = caseCommission(c)
+    const comm = caseCommission(c, terms)
     const cwd = c.closed_won_data
     const outstanding = cwd?.combined_outstanding
-    const next = outstanding != null ? calculateCommission(outstanding) : null
+    // The next refinancing is future business: the company's current terms.
+    const next = outstanding != null ? calculateCommission(outstanding, terms.rate, terms.share) : null
     const isClosedWon = c.stage === 'Closed Won'
     const paid = c.commission_status === 'paid'
     const paidSoFar = Number(c.commission_paid_total ?? 0)
@@ -271,7 +277,7 @@ export default function AdminInsuranceCaseDetail() {
                     <Field label="Full Name" value={c.client_name} />
                     <Field label="Mobile" value={c.client_mobile} />
                     <Field label="Email" value={c.client_email} />
-                    <Field label="Lead source" value={c.lead_source === 'others' && c.lead_source_other ? c.lead_source_other : leadSourceLabel(c.lead_source)} />
+                    <Field label="Lead source" value={c.lead_source === 'others' && c.lead_source_other ? c.lead_source_other : leadSourceLabel(c.lead_source, leadSources)} />
                     <Field label="Next follow-up" value={c.follow_up_date ? formatDate(c.follow_up_date) : c.no_follow_up ? 'Not following up' : 'No date set'} />
                     <Field label="Remark" value={c.follow_up_remark} />
                 </div>

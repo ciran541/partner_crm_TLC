@@ -8,6 +8,7 @@ import { useMemo, useState } from 'react'
 import { TrendingDown, TrendingUp } from 'lucide-react'
 import MonthPicker, { compact } from '@/components/insurance/shared/MonthPicker'
 import { formatCurrency } from '@/lib/utils/formatCurrency'
+import { useOrgSettings } from '@/lib/settings/useOrgSettings'
 
 /**
  * Closed Won tab header — closed revenue AND loans closed, by month.
@@ -28,13 +29,14 @@ import { formatCurrency } from '@/lib/utils/formatCurrency'
  * `scope` is 'YYYY-MM' | 'YYYY' | 'all'; the page sends it to the list query
  * (search_cases p_closed_month; 'all' = no filter) and passes that query's totals
  * back in, so the headline and the rows below can't disagree. A case counts in
- * the month it was marked Closed Won, Singapore time. Revenue = 0.15% of loan.
+ * the month it was marked Closed Won, Singapore time. Revenue = each case's loan
+ * × the commission rate it closed on (closed_won_by_month's `gross`), so a later
+ * change to the company's rate never repaints past months.
  */
 
-export const CLOSED_REVENUE_RATE = 0.0015
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
-interface MonthTotal { month: string; cases: number; loan_volume: number }
+interface MonthTotal { month: string; cases: number; loan_volume: number; gross?: number }
 
 const money = (n: number) => (n > 0 ? formatCurrency(Math.round(n)) : '$0')
 function prevMonth(ym: string): string {
@@ -53,6 +55,7 @@ export default function ClosedWonMonthly({ scope, currentMonth, onScope, loanVol
     failed?: boolean
     agent?: string
 }) {
+    const { commissionRate } = useOrgSettings()
     const thisYear = Number(currentMonth.slice(0, 4))
     // scope: 'YYYY-MM' (a month) | 'YYYY' (whole year) | 'all' (every year combined)
     const allTime = scope === 'all'
@@ -64,16 +67,19 @@ export default function ClosedWonMonthly({ scope, currentMonth, onScope, loanVol
     const known = !!months.meta
     const listKnown = !loading && !failed
 
+    // `gross` comes from SQL (each case at its own rate); the current company
+    // rate is only a fallback while that column isn't migrated yet.
     const revenue = useMemo(() => {
         const map = new Map<string, number>()
-        for (const t of totals) map.set(t.month, t.loan_volume * CLOSED_REVENUE_RATE)
+        for (const t of totals) map.set(t.month, t.gross ?? t.loan_volume * commissionRate)
         return map
-    }, [totals])
+    }, [totals, commissionRate])
+    const loans = useMemo(() => new Map(totals.map(t => [t.month, t.loan_volume])), [totals])
     const rev = (key: string) => revenue.get(key) ?? 0
     const yearRev = (y: number) => MONTHS.reduce((s, _, i) => s + rev(`${y}-${String(i + 1).padStart(2, '0')}`), 0)
     // Loan amount closed (what agents quote: "I closed $50m this year").
-    const loan = (key: string) => (revenue.get(key) ?? 0) / CLOSED_REVENUE_RATE
-    const yearLoan = (y: number) => yearRev(y) / CLOSED_REVENUE_RATE
+    const loan = (key: string) => loans.get(key) ?? 0
+    const yearLoan = (y: number) => MONTHS.reduce((s, _, i) => s + loan(`${y}-${String(i + 1).padStart(2, '0')}`), 0)
 
     // Every year from the first closing to now, newest first (the year picker).
     const years = useMemo(() => {
@@ -90,11 +96,14 @@ export default function ClosedWonMonthly({ scope, currentMonth, onScope, loanVol
         if (next !== 'all') setLastYear(Number(next.slice(0, 4)))
         onScope(next)
     }
-    const lifetimeRev = totals.reduce((sum, t) => sum + t.loan_volume * CLOSED_REVENUE_RATE, 0)
+    const lifetimeRev = totals.reduce((sum, t) => sum + (revenue.get(t.month) ?? 0), 0)
     const lifetimeLoan = totals.reduce((sum, t) => sum + t.loan_volume, 0)
 
     // Headline comparison: vs previous month, or vs previous year.
-    const current = loanVolume * CLOSED_REVENUE_RATE
+    // Revenue for the scope on screen, from the same per-month figures as the tiles.
+    const current = known
+        ? (allTime ? lifetimeRev : wholeYear ? yearRev(Number(scope)) : rev(scope))
+        : loanVolume * commissionRate
     const compareKey = allTime ? '' : wholeYear ? String(Number(scope) - 1) : prevMonth(scope)
     const compareRev = allTime ? 0 : wholeYear ? yearRev(Number(scope) - 1) : rev(compareKey)
     const delta = current - compareRev

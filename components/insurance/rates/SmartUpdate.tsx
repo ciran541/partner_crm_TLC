@@ -7,19 +7,20 @@ import LadderGrid from './LadderGrid'
 import { buildLadders, byCategoryAndLoan, money } from '@/lib/insurance/rateLadders'
 import { restrictedTo } from '@/lib/insurance/rateFilters'
 import { formatRateEntry } from '@/lib/insurance/rateSchedule'
+// Edit helpers only: the matching runs on the server (POST /api/admin/rates/match).
 import {
-    applyFeatureChoice, applyProposals, setFeatures, setRate, flagDuplicates, isCash, ladderTitle, matchRead, phraseOf, resolveItem, withRemovals, unreadRateLines,
-    type FeatureDiff, type MatchContext, type Proposal, type RateAlias, type RateRead, type RecentSource,
-} from '@/lib/insurance/rateUpdate'
+    applyFeatureChoice, applyProposals, setFeatures, setRate, ladderTitle, phraseOf,
+    type FeatureDiff, type Proposal, type RateAlias, type RateRead,
+} from '@/lib/insurance/rateUpdateEdit'
 import type { RateSource } from '@/lib/insurance/rateMaster'
 import type { MortgagePackage, RateScheduleEntry } from '@/lib/types/rates'
 import { RATE_REFERENCES } from '@/lib/types/rates'
 
 interface Props {
     bank: string
+    /** The saved list's stamp: the server refuses to compare against rates someone has since changed. */
+    stamp: string
     packages: MortgagePackage[]
-    aliases: RateAlias[]
-    recent: RecentSource[]
     today: string
     onApply: (next: MortgagePackage[], source: RateSource, aliases: RateAlias[], bankNotes: string[]) => void
 }
@@ -28,7 +29,7 @@ interface ReadState { read: RateRead; text: string | null; file_path?: string; f
 
 const inputCls = 'w-full px-3 py-2.5 text-sm rounded-lg border border-slate-200 outline-none focus:border-[#03a9e7] bg-white'
 
-export default function SmartUpdate({ bank, packages, aliases, recent, today, onApply }: Props) {
+export default function SmartUpdate({ bank, stamp, packages, today, onApply }: Props) {
     const [text, setText] = useState('')
     const [files, setFiles] = useState<File[]>([])
     const [listType, setListType] = useState<'partial' | 'full'>('partial')
@@ -40,11 +41,22 @@ export default function SmartUpdate({ bank, packages, aliases, recent, today, on
     const [openCats, setOpenCats] = useState<Set<string>>(new Set())
     const [remember, setRemember] = useState(true)
     const [seenUnread, setSeenUnread] = useState(false)
+    // From the server's comparison: rate lines nothing accounts for, and cash rewards (not features).
+    const [unread, setUnread] = useState<{ line: number; text: string }[]>([])
+    const [cash, setCash] = useState<string[]>([])
+    const [answering, setAnswering] = useState(false)
 
-    const context = (s: ReadState): MatchContext => ({
-        bank, packages, read: s.read, text: s.text, banker: '', today, aliases, recent,
-        fullList: listType === 'full', newId: () => crypto.randomUUID(),
-    })
+    /** HUB's matching runs on the server; the browser only shows and edits the result. */
+    const match = async (s: ReadState, answer?: { phrase: string; ladderKey: string | null; proposals: Proposal[] }) => {
+        const res = await fetch('/api/admin/rates/match', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ bank, stamp, read: s.read, text: s.text, fullList: listType === 'full', answer }),
+        })
+        const json = await res.json().catch(() => ({}))
+        if (!res.ok) throw new Error(json.error || 'Could not compare the message with the current rates')
+        return json as { proposals: Proposal[]; unread?: { line: number; text: string }[]; cash?: string[] }
+    }
 
     const readMessage = async (fresh = false) => {
         setBusy(true); setError(null)
@@ -59,31 +71,32 @@ export default function SmartUpdate({ bank, packages, aliases, recent, today, on
             if (!res.ok) throw new Error(json.error || 'Could not read that message')
             const s: ReadState = { read: json.read, text: files.length ? null : text.trim(), file_path: json.file_path, file_name: json.file_name, reused: json.reused }
             if (!s.read.items.length) throw new Error('No packages were found in that message.')
+            const compared = await match(s)
             setState(s); setLearned([]); setSeenUnread(false)
-            setProposals(matchRead(context(s)))
+            setProposals(compared.proposals); setUnread(compared.unread ?? []); setCash(compared.cash ?? [])
         } catch (e) { setError(e instanceof Error ? e.message : 'Something went wrong') } finally { setBusy(false) }
     }
 
-    const unread = useMemo(() => state?.text ? unreadRateLines(state.text, state.read) : [], [state])
     const ladders = useMemo(() => buildLadders(packages, today), [packages, today])
 
-    /** Answer a question; the same wording elsewhere in this message gets the same answer. */
-    const answer = (p: Proposal, key: string | null) => {
-        if (!state || !p.item) return
-        const ctx = context(state)
+    /** Answer a question (on the server); the same wording elsewhere in this message gets the same answer. */
+    const answer = async (p: Proposal, key: string | null) => {
+        if (!state || !p.item || answering) return
         const phrase = phraseOf(p.item)
-        const ladder = key ? ladders.find(l => l.key === key) ?? null : null
-        const same = proposals.filter(x => x.kind === 'ask' && x.item && phraseOf(x.item) === phrase)
-        const rest = proposals.filter(x => !x.id.startsWith('gone-'))
-            .flatMap(x => same.includes(x) ? resolveItem(x.item!, ladder, ctx, x.id) : [x])
-        flagDuplicates(rest)
-        setProposals(withRemovals(ctx, rest))
-        if (key) setLearned(l => [...l.filter(a => a.phrase !== phrase), { banker: '', phrase, ladder_key: key }])
+        setAnswering(true); setError(null)
+        try {
+            const next = await match(state, { phrase, ladderKey: key, proposals })
+            setProposals(next.proposals)
+            if (key) setLearned(l => [...l.filter(a => a.phrase !== phrase), { banker: '', phrase, ladder_key: key }])
+        } catch (e) {
+            setError(e instanceof Error ? e.message : 'Something went wrong')
+        } finally {
+            setAnswering(false)
+        }
     }
     const skip = (p: Proposal) => setProposals(ps => ps.filter(x => x.id !== p.id))
     const toggle = (p: Proposal) => setProposals(ps => ps.map(x => x.id === p.id ? { ...x, accepted: !x.accepted } : x))
 
-    const cash = [...new Set((state?.read.items ?? []).flatMap(i => i.features.filter(isCash)))]
     const choose = (d: FeatureDiff, useBanker: boolean) => setProposals(ps => applyFeatureChoice(ps, d, useBanker))
     const editFeatures = (p: Proposal, features: string[]) => setProposals(ps => ps.map(x => x.id === p.id ? setFeatures(x, features) : x))
     const editRate = (p: Proposal, year: number | null, e: RateScheduleEntry) => setProposals(ps => ps.map(x => x.id === p.id ? setRate(x, year, e) : x))
@@ -174,7 +187,7 @@ export default function SmartUpdate({ bank, packages, aliases, recent, today, on
                 </div>
             )}
 
-            {askGroups.map(group => <AskCard key={group[0].id} group={group} onAnswer={key => answer(group[0], key)} onSkip={() => group.forEach(skip)} />)}
+            {askGroups.map(group => <AskCard key={group[0].id} group={group} busy={answering} onAnswer={key => answer(group[0], key)} onSkip={() => group.forEach(skip)} />)}
 
             <CategorySummary cats={cats} onJump={cat => {
                 // A collapsed category opens when you jump to it.
@@ -223,7 +236,7 @@ export default function SmartUpdate({ bank, packages, aliases, recent, today, on
 }
 
 /** A question HUB can't answer by itself, once per product, in plain words. */
-function AskCard({ group, onAnswer, onSkip }: { group: Proposal[]; onAnswer: (key: string | null) => void; onSkip: () => void }) {
+function AskCard({ group, busy, onAnswer, onSkip }: { group: Proposal[]; busy?: boolean; onAnswer: (key: string | null) => void; onSkip: () => void }) {
     const first = group[0], item = first.item!
     const lockin = first.warnings.some(w => w.includes('different lock-in'))
     const removing = item.action === 'remove'
@@ -233,7 +246,8 @@ function AskCard({ group, onAnswer, onSkip }: { group: Proposal[]; onAnswer: (ke
         : first.candidates.length ? 'HUB has more than one product this could be. Which one is it?'
         : first.warnings.join('. ')
     return (
-        <div className="rounded-2xl border-2 border-amber-300 bg-white overflow-hidden">
+        // While an answer is worked out on the server, a second tap can't be sent.
+        <div className={`rounded-2xl border-2 border-amber-300 bg-white overflow-hidden ${busy ? 'opacity-60 pointer-events-none' : ''}`} aria-busy={busy}>
             <div className="px-4 py-3 bg-amber-50 border-b border-amber-200">
                 <p className="font-semibold text-[#052d4a]">{item.name || item.category}{group.length > 1 ? ` · ${group.length} loan sizes` : ''}</p>
                 <p className="text-sm text-amber-900 mt-0.5">{question}</p>

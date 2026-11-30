@@ -13,6 +13,7 @@ import { useList } from '@/lib/shared/useList'
 import { removeLinkedAccount, saveLinkedAccount } from '@/lib/auth/accountSwitcher'
 import AccountSwitcher from '@/components/shared/AccountSwitcher'
 import { needsReconsent } from '@/lib/legal/checkConsent'
+import { useOrgSettings } from '@/lib/settings/useOrgSettings'
 import {
     MoreHorizontal,
     LayoutDashboard,
@@ -168,6 +169,7 @@ const railStore = {
 }
 
 export default function DashboardLayout({ children }: { children: ReactNode }) {
+    useOrgSettings()   // load company settings once, early: forms read them on open
     const router = useRouter()
     const pathname = usePathname()
     const [role, setRole] = useState<string | null>(null)

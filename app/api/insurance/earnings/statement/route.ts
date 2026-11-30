@@ -3,7 +3,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { requireInsuranceUser } from '@/lib/auth/requireInsuranceUser'
 import { rateLimitUser } from '@/lib/rateLimit'
 import { generatePdf } from '@/lib/email/generatePdf'
-import { commissionWithFee } from '@/lib/insurance/commission'
+import { caseTerms, commissionWithFee } from '@/lib/insurance/commission'
 import { todaySgt } from '@/lib/insurance/promotions'
 import { isPeriod, periodRange, statementHtml } from '@/lib/insurance/earningsStatement'
 import type { CaseListRow } from '@/lib/insurance/caseQuery'
@@ -50,7 +50,8 @@ export async function GET(request: Request) {
         period,
         preparedOn: todaySgt(),
         cases: rows.map(c => {
-            const m = commissionWithFee(c.loan_value ?? 0, c.correction_fee)
+            // Closed cases: each at the terms it closed on.
+            const m = commissionWithFee(c.loan_value ?? 0, c.correction_fee, caseTerms(c))
             return {
                 client: c.client_name || 'Unnamed', caseType: c.case_type, closedOn: c.closed_on ?? '',
                 loan: c.loan_value ?? 0, gross: m.gross, fee: m.correctionFee, share: m.agent,

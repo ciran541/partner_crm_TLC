@@ -1,8 +1,16 @@
 /**
- * Lead sources — where a case came from (agreed 2026-11-21). The ONE list:
- * New Case, mass upload, the case page and the Dashboard all read it. The
- * codes are enforced by the DB (cases_lead_source_valid, migration
- * 20261201000000) — add a source in both places.
+ * Lead sources — where a case came from (agreed 2026-11-21).
+ *
+ * The list is a company setting (settings.leadSources, Admin → Settings): admins
+ * rename, describe, reorder, hide and add sources. LEAD_SOURCES below is the
+ * built-in list = the default. Every function takes the company's list as its
+ * last argument and falls back to the built-in one.
+ *
+ * Rules: a source's `value` (code) never changes once created — cases store it.
+ * Built-in codes can't be removed; HIDDEN sources stay valid on existing cases
+ * and in analytics but aren't offered for new ones. existing_client (revisits)
+ * and others (unrecognised uploads) can't be hidden. The DB accepts any code in
+ * the company's list (trigger cases_lead_source_valid, 20261221000000).
  *
  * Pure: no React, no network.
  */
@@ -12,13 +20,19 @@ export type LeadSource =
     | 'website_search' | 'networking_events' | 'others'
 
 export interface LeadSourceInfo {
-    value: LeadSource
+    /** Stored code. Built-ins are LeadSource; added ones are 'custom_…'. */
+    value: string
     label: string
     /** What it covers — shown as help text in the picker. */
     includes: string
+    /** false = hidden: not offered for new cases, still shown where used. */
+    active?: boolean
 }
 
-export const LEAD_SOURCES: LeadSourceInfo[] = [
+/** Can't be hidden: revisits default to existing_client; unrecognised uploads become others. */
+export const REQUIRED_SOURCES: readonly string[] = ['existing_client', 'others']
+
+export const LEAD_SOURCES: (LeadSourceInfo & { value: LeadSource })[] = [
     { value: 'existing_client', label: 'Existing Client', includes: 'Existing insurance or mortgage clients' },
     { value: 'referral', label: 'Client Referral', includes: 'Client referrals, friends, family' },
     { value: 'professional_referral', label: 'Professional Referral', includes: 'Property agents, insurance agents, bankers' },
@@ -32,12 +46,27 @@ export const LEAD_SOURCES: LeadSourceInfo[] = [
 export const NOT_SET = 'not_set'
 export const NOT_SET_LABEL = 'Not set'
 
-export function leadSourceLabel(v: string | null | undefined): string {
-    return LEAD_SOURCES.find(s => s.value === v)?.label ?? NOT_SET_LABEL
+type Sources = readonly LeadSourceInfo[]
+
+const isActive = (s: LeadSourceInfo) => s.active !== false
+
+export function leadSourceLabel(v: string | null | undefined, sources: Sources = LEAD_SOURCES): string {
+    return sources.find(s => s.value === v)?.label ?? NOT_SET_LABEL
 }
 
-export function isLeadSource(v: unknown): v is LeadSource {
-    return typeof v === 'string' && LEAD_SOURCES.some(s => s.value === v)
+/** A code the company knows (shown or hidden): valid on an existing case. */
+export function isLeadSource(v: unknown, sources: Sources = LEAD_SOURCES): v is string {
+    return typeof v === 'string' && sources.some(s => s.value === v)
+}
+
+/** Sources offered for new cases. */
+export function activeLeadSources(sources: Sources = LEAD_SOURCES): LeadSourceInfo[] {
+    return sources.filter(isActive)
+}
+
+/** Picker options for a case: the shown sources, plus its current one if hidden. */
+export function pickableLeadSources(current: string | null | undefined, sources: Sources = LEAD_SOURCES): LeadSourceInfo[] {
+    return sources.filter(s => isActive(s) || s.value === current)
 }
 
 /**
@@ -45,13 +74,20 @@ export function isLeadSource(v: unknown): v is LeadSource {
  * it obviously covers ("Facebook" → Social Media, "property agent" →
  * Professional Referral). Blank → undefined; unrecognisable → null.
  */
-export function matchLeadSource(raw: unknown): LeadSource | undefined | null {
+export function matchLeadSource(raw: unknown, sources: Sources = LEAD_SOURCES): string | undefined | null {
     const t = String(raw ?? '').trim().toLowerCase()
     if (!t) return undefined
     const flat = t.replace(/[^a-z]/g, '')
-    for (const s of LEAD_SOURCES) {
-        if (flat === s.value.replace(/_/g, '') || flat === s.label.toLowerCase().replace(/[^a-z]/g, '')) return s.value
+    const shown = activeLeadSources(sources)
+    for (const s of shown) {
+        if (flat === s.value.replace(/[^a-z]/g, '') || flat === s.label.toLowerCase().replace(/[^a-z]/g, '')) return s.value
     }
+    const kw = keywordSource(t)
+    // A keyword only counts while that source is shown; a hidden one falls through to null.
+    return kw && shown.some(s => s.value === kw) ? kw : null
+}
+
+function keywordSource(t: string): LeadSource | null {
     // Match at the START of a word, so short tokens can't hide inside longer
     // words ("ig" in "campaign", "web" in "cobweb"); prefixes still work
     // ("referr" → "referral", "network" → "networking").

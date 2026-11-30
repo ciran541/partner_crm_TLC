@@ -17,7 +17,7 @@
 
 import type { MortgagePackage } from '@/lib/types/rates'
 import type { SoraRates } from '@/lib/insurance/sora'
-import { projectPackage, type PackageProjection } from '@/lib/insurance/rateRecommend'
+import { projectPackage, type PackageProjection } from '@/lib/insurance/ratePricing'
 import { applyLoanSizeFilter, matchesPropType, matchesRateType, matchesFeature, type PropTypeFilter } from '@/lib/insurance/rateFilters'
 
 export interface PurchaseRecommendCriteria {

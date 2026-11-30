@@ -12,7 +12,10 @@ describe('correction fee payout', () => {
     })
     it('retains the correction in totals after payout and resubmission', () => {
         expect(commissionTotals([closed]).closedUnpaid).toBe(1300)
-        expect(commissionTotals([{ ...closed, commission_status: 'paid' }]).closedPaid).toBe(1300)
+        // Ledger rule: "paid" = what was actually paid (the DB sets status 'paid' only once payouts cover the share).
+        expect(commissionTotals([{ ...closed, commission_status: 'paid', commission_paid_total: 1300 }]).closedPaid).toBe(1300)
+        // A part-payment reduces what's still owed.
+        expect(commissionTotals([{ ...closed, commission_paid_total: 500 }])).toMatchObject({ closedUnpaid: 800, closedPaid: 500, total: 1300 })
         expect(caseCommission({ ...closed, correction_fee: 100 }).agent).toBe(1250)
     })
     it('does not hide a balance owed when the fee exceeds commission', () => {

@@ -19,6 +19,8 @@ import {
 export interface PresentationData {
     clientName?: string
     advisorName?: string
+    /** Company setting `companyName` (cover, when there's no advisor). */
+    companyName?: string
     propertyLabel: string
     price: number
     referenceRate?: number
@@ -130,6 +132,7 @@ export function buildPresentationHtml(d: PresentationData): string {
         docTitle: `Home Financing Plan${d.clientName ? ` — ${d.clientName}` : ''}`,
         heading: d.clientName ? `Prepared for ${d.clientName}` : 'Your mortgage summary',
         advisorName: d.advisorName,
+        companyName: d.companyName,
         coverStats,
         bodyHtml: sections.join('\n'),
         disclaimer: `All figures are estimates for discussion only and are subject to the bank’s formal assessment and approval. Stamp duties follow prevailing IRAS rates.${d.referenceRate ? ` Monthly instalments are estimated at ${d.referenceRate}% p.a.` : ''}`,

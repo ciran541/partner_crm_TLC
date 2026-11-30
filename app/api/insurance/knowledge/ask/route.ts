@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getServerUser } from '@/lib/auth/getUser'
-import { canAccessInsurance } from '@/lib/permissions'
+import { canAccessInsurance, isAdmin } from '@/lib/permissions'
 import { composeAnswer, composeKey } from '@/lib/insurance/composeAnswer'
 import { isClaudeConfigured } from '@/lib/ai/claude'
 import { exactMatch } from '@/lib/insurance/knowledgeRank'
@@ -9,6 +9,8 @@ import { loadPublished, rankPublished } from '@/lib/insurance/retrieveKnowledge'
 import { CALC_KINDS, detectCalc, runCalc, type CalcKind, type CalcValues } from '@/lib/insurance/knowledgeCalc'
 import { detectLive, runLive } from '@/lib/insurance/knowledgeLive'
 import { rateLimitUser } from '@/lib/rateLimit'
+import { guardDataRead } from '@/lib/security/dataReads'
+import { settingsFor } from '@/lib/settings/server'
 
 // POST /api/insurance/knowledge/ask  { question, calc?: { kind, values } }
 // Free answers first: a listed wording → live HUB data → HUB calculator → an approved article word
@@ -18,6 +20,9 @@ export async function POST(request: Request) {
     if (!user || !profile || !canAccessInsurance(profile.role, profile.app_type)) {
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
+
+    // Started now, awaited after the data load so the check overlaps it.
+    const guard = guardDataRead(user.id, 'knowledge', isAdmin(profile.role))
 
     let question = ''
     let calc: { kind?: string; values?: CalcValues } | null = null
@@ -29,13 +34,15 @@ export async function POST(request: Request) {
     if (question.length < 2) return NextResponse.json({ error: 'Please type a question' }, { status: 400 })
 
     const published = await loadPublished()
+    const limited = await guard
+    if (limited) return limited
     if (!calc) {
         const exact = exactMatch(question, published)
         if (exact) return NextResponse.json({ type: 'article', sources: [exact] })
 
         const live = detectLive(question)
         // A live lookup that fails falls through to the articles.
-        const reply = live ? await runLive(live, question).catch(err => { console.error('[knowledge-live]', String(err)); return null }) : null
+        const reply = live ? await runLive(live, question, (await settingsFor(profile)).soraStaleAfterDays).catch(err => { console.error('[knowledge-live]', String(err)); return null }) : null
         if (reply) return NextResponse.json({ type: 'live', live: reply, sources: [] })
     }
 

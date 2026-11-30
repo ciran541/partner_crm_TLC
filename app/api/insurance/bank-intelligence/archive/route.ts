@@ -3,6 +3,7 @@ import { getServerUser } from '@/lib/auth/getUser'
 import { canAccessInsurance, canAccessProperty, isAdmin } from '@/lib/permissions'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { ARCHIVE_BUCKET } from '@/lib/insurance/bankIntelligence'
+import { guardDataRead } from '@/lib/security/dataReads'
 
 // GET /api/insurance/bank-intelligence/archive?id=<report id> — serves our own
 // copy of a report whose source is overwritten in place (UOB's FX forecast), so
@@ -18,6 +19,9 @@ export async function GET(request: Request) {
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
+    // Started now, awaited after the data load so the check overlaps it.
+    const guard = guardDataRead(user.id, 'research', admin)
+
     const id = new URL(request.url).searchParams.get('id')
     if (!id) return NextResponse.json({ error: 'Missing id' }, { status: 400 })
 
@@ -31,6 +35,8 @@ export async function GET(request: Request) {
         return NextResponse.json({ error: 'Not found' }, { status: 404 })
     }
 
+    const limited = await guard
+    if (limited) return limited
     const { data: blob, error } = await db.storage.from(ARCHIVE_BUCKET).download(report.archive_path)
     if (error || !blob) return NextResponse.json({ error: 'File unavailable' }, { status: 502 })
 

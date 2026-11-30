@@ -5,6 +5,7 @@ import type { DecoupleComputation } from '@/lib/insurance/decoupleCalc'
 import type { DecoupleWorkflow } from '@/lib/types/workflow'
 import { buildDecouplePresentationHtml } from '@/lib/insurance/decouplePresentation'
 import { X, Printer, Sparkles } from 'lucide-react'
+import { useOrgSettings } from '@/lib/settings/useOrgSettings'
 
 interface Props {
     clientName?: string
@@ -21,11 +22,12 @@ interface Props {
 export default function DecouplePresentation({
     clientName, advisorName, propertyLabel, propertyValuation, buyerShare, computation, workflow, onClose,
 }: Props) {
+    const { companyName } = useOrgSettings()
     const frameRef = useRef<HTMLIFrameElement>(null)
 
     const html = useMemo(() => buildDecouplePresentationHtml({
-        clientName, advisorName, propertyLabel, propertyValuation, buyerShare, computation, workflow,
-    }), [clientName, advisorName, propertyLabel, propertyValuation, buyerShare, computation, workflow])
+        clientName, advisorName, companyName, propertyLabel, propertyValuation, buyerShare, computation, workflow,
+    }), [clientName, advisorName, companyName, propertyLabel, propertyValuation, buyerShare, computation, workflow])
 
     useEffect(() => {
         const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }

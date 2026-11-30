@@ -4,9 +4,11 @@ import { canAccessInsurance, canAccessProperty, isAdmin } from '@/lib/permission
 import { getCurrentSora } from '@/lib/insurance/sora'
 import { loadPackages } from '@/lib/insurance/ratesCache'
 import { loadPromotions } from '@/lib/insurance/promotionsCache'
-import { todaySgt } from '@/lib/insurance/promotions'
+import { todaySgt, forAgent } from '@/lib/insurance/promotions'
 import type { MortgagePackage } from '@/lib/types/rates'
 import type { BankPromotion } from '@/lib/types/promotions'
+import { guardDataRead } from '@/lib/security/dataReads'
+import { loadPriorityBanks } from '@/lib/insurance/banksCache'
 
 // GET /api/insurance/rates
 // Shared resource: any authenticated insurance OR property user can read.
@@ -28,6 +30,9 @@ export async function GET(request: Request) {
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
+    // Started now, awaited after the data load so the check overlaps it.
+    const guard = guardDataRead(user.id, 'rates', isAdmin(profile.role))
+
     const { searchParams } = new URL(request.url)
     const bank = searchParams.get('bank')
     const propertyType = searchParams.get('property_type')
@@ -37,8 +42,9 @@ export async function GET(request: Request) {
     let data: MortgagePackage[]
     let sora
     let allPromotions: BankPromotion[]
+    let priorityBanks: string[]
     try {
-        [data, sora, allPromotions] = await Promise.all([
+        [data, sora, allPromotions, priorityBanks] = await Promise.all([
             loadPackages(),
             getCurrentSora(),
             // Promotions are an enhancement; packages are the product. A failure
@@ -48,21 +54,27 @@ export async function GET(request: Request) {
                 console.error('[rates] promotions load failed:', String(err))
                 return [] as BankPromotion[]
             }),
+            // The Priority Banking filter's banks (Admin → Settings → Banks); fail-soft.
+            loadPriorityBanks(),
         ])
     } catch (error) {
         return NextResponse.json({ error: error instanceof Error ? error.message : 'Failed to load rates' }, { status: 500 })
     }
 
+    const limited = await guard
+    if (limited) return limited
     const admin_ = isAdmin(profile.role)
 
     // Drop what has already closed — every consumer wants live or upcoming
     // promotions, and matchPromotions() applies the window rules from here.
     // Drafts follow the same rule as packages: admins see them, agents don't.
     const today = todaySgt()
-    const promotions = allPromotions.filter(p =>
-        (admin_ || p.status === 'published') &&
-        (!p.ends_on || p.ends_on >= today),
-    )
+    const promotions = allPromotions
+        .filter(p =>
+            (admin_ || p.status === 'published') &&
+            (!p.ends_on || p.ends_on >= today),
+        )
+        .map(p => admin_ ? p : forAgent(p))
     data = data.filter(p =>
         (admin_ || p.status === 'published') &&
         (!bank || p.bank === bank) &&
@@ -71,5 +83,5 @@ export async function GET(request: Request) {
         (!q || p.package_name.toLowerCase().includes(q)),
     )
 
-    return NextResponse.json({ data, isAdmin: admin_, sora, promotions })
+    return NextResponse.json({ data, isAdmin: admin_, sora, promotions, priorityBanks })
 }

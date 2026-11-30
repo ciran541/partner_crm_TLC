@@ -1,5 +1,5 @@
 import { stageLabel } from '@/lib/insurance/stages'
-import { leadSourceLabel, isLeadSource } from '@/lib/insurance/leadSources'
+import { leadSourceLabel, isLeadSource, type LeadSourceInfo } from '@/lib/insurance/leadSources'
 
 /** Plain-English names for case columns in change history (admin edits, Audit Log). */
 const LABELS: Record<string, string> = {
@@ -18,11 +18,12 @@ export function caseFieldLabel(key: string): string {
     return s.charAt(0).toUpperCase() + s.slice(1)
 }
 
-export function caseFieldValue(v: unknown): string {
+/** `leadSources` = the company's list, so renamed / added sources show their name. */
+export function caseFieldValue(v: unknown, leadSources?: readonly LeadSourceInfo[]): string {
     if (v == null || v === '') return 'blank'
     if (typeof v === 'boolean') return v ? 'Yes' : 'No'
     if (typeof v === 'number') return v.toLocaleString('en-SG')
-    if (typeof v === 'string') return isLeadSource(v) ? leadSourceLabel(v) : stageLabel(v)
+    if (typeof v === 'string') return isLeadSource(v, leadSources) ? leadSourceLabel(v, leadSources) : stageLabel(v)
     if (Array.isArray(v)) {
         if (!v.length) return 'none'
         return v.map(x => {

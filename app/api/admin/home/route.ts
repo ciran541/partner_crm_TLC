@@ -4,6 +4,7 @@ import { requireAdminUser } from '@/lib/auth/requireAdmin'
 import { todaySgt } from '@/lib/insurance/promotions'
 import { addDays } from '@/lib/insurance/followUps'
 import { isSoraStale } from '@/lib/insurance/rateSchedule'
+import { loadOrgSettings, orgIdOfUser } from '@/lib/settings/server'
 
 export const dynamic = 'force-dynamic'
 
@@ -18,7 +19,8 @@ export async function GET() {
     const today = todaySgt()
     const head = { count: 'exact' as const, head: true }
 
-    const [queue, overview, health, reports, drafts, gaps, invites, promos, sora, promoDrafts, officialPages, officialDrafts] = await Promise.all([
+    const [settings, queue, overview, health, reports, drafts, gaps, invites, promos, sora, promoDrafts, officialPages, officialDrafts] = await Promise.all([
+        orgIdOfUser(auth.userId).then(org => loadOrgSettings(org)).then(r => r.settings),
         db.rpc('finance_queue'),
         db.rpc('finance_overview'),
         db.rpc('agent_follow_up_health'),
@@ -45,7 +47,7 @@ export async function GET() {
             reports: count(reports), packageDrafts: count(drafts), promoDrafts: count(promoDrafts), gaps: count(gaps), invites: count(invites),
             officialPages: count(officialPages), officialDrafts: count(officialDrafts),
             promosEnding: promos.error ? null : promos.data,
-            sora: sora.error ? null : { date: sora.data?.value_date ?? null, stale: !sora.data || isSoraStale(sora.data.value_date) },
+            sora: sora.error ? null : { date: sora.data?.value_date ?? null, stale: !sora.data || isSoraStale(sora.data.value_date, settings.soraStaleAfterDays) },
         },
     })
 }

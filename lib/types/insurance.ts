@@ -162,6 +162,11 @@ export interface Case {
     commission_paid_total?: number
     correction_fee?: number
     corrections?: CaseCorrection[]
+    // Commission terms frozen at closing (migration 20261222000000): rate as a
+    // fraction of the loan, agent share as a fraction. NULL while open (the
+    // company's current settings apply). Set only by the DB; read via caseTerms().
+    commission_rate?: number | null
+    agent_share?: number | null
 
     // Closure fields (only for Closed Won)
     closed_package_details?: string

@@ -7,6 +7,7 @@ import type { ProposalPackage } from '@/lib/insurance/purchaseProposal'
 import type { SoraRates } from '@/lib/insurance/sora'
 import { buildPresentationHtml } from '@/lib/insurance/purchasePresentation'
 import { X, Printer, MessageSquare, Sparkles } from 'lucide-react'
+import { useOrgSettings } from '@/lib/settings/useOrgSettings'
 
 interface Props {
     clientName?: string
@@ -28,11 +29,12 @@ export default function PurchasePresentation({
     clientName, advisorName, propertyLabel, price, referenceRate, computation, remarks, selectedPackage, sora,
     onClose, onOpenChatSummary,
 }: Props) {
+    const { companyName } = useOrgSettings()
     const frameRef = useRef<HTMLIFrameElement>(null)
 
     const html = useMemo(() => buildPresentationHtml({
-        clientName, advisorName, propertyLabel, price, referenceRate, computation, remarks, selectedPackage, sora,
-    }), [clientName, advisorName, propertyLabel, price, referenceRate, computation, remarks, selectedPackage, sora])
+        clientName, advisorName, companyName, propertyLabel, price, referenceRate, computation, remarks, selectedPackage, sora,
+    }), [clientName, advisorName, companyName, propertyLabel, price, referenceRate, computation, remarks, selectedPackage, sora])
 
     useEffect(() => {
         const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }

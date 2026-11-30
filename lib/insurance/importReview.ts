@@ -15,6 +15,7 @@
  * Pure — tested in __tests__/importReview.test.ts.
  */
 
+import type { LeadSourceInfo } from '@/lib/insurance/leadSources'
 import { validateIntake, mobileKey, type CaseIntake, type FieldErrors, type RawIntake } from '@/lib/insurance/caseIntake'
 
 /** One uploaded row as the agent is editing it: field → typed text. */
@@ -59,11 +60,13 @@ export function reviewRows(
     rows: ReviewInput[],
     banks: readonly string[],
     existing: ReadonlyMap<string, string | null>,   // mobileKey → existing client name
+    lockInLimitMonths?: number,                      // company setting; default 2
+    leadSources?: readonly LeadSourceInfo[],         // company setting; default built-in list
 ): ReviewSummary {
     const seen = new Map<string, number>()   // mobileKey → first row number in this file
     const out: ReviewRow[] = rows.map(r => {
         if (r.removed) return { rowNumber: r.rowNumber, status: 'removed' }
-        const v = validateIntake(r.raw, banks)
+        const v = validateIntake(r.raw, banks, { lockInLimitMonths, leadSources })
         if (!v.ok) return { rowNumber: r.rowNumber, status: 'error', fieldErrors: v.fieldErrors }
 
         const key = mobileKey(v.value.client_mobile)

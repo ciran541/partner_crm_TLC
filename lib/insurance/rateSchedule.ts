@@ -13,7 +13,7 @@ import type { RateScheduleEntry } from '@/lib/types/rates'
 // floating-rate computations are silently running on stale data. Client-safe
 // (unlike sora.ts, which pulls in the service-role client).
 
-export const SORA_STALE_AFTER_DAYS = 5   // > weekend + public holiday span
+export const SORA_STALE_AFTER_DAYS = 5   // default (company setting soraStaleAfterDays); > weekend + public holiday span
 
 /** Whole days since an ISO date (YYYY-MM-DD); null when absent/unparseable. */
 export function soraAgeDays(valueDate?: string | null): number | null {
@@ -23,10 +23,11 @@ export function soraAgeDays(valueDate?: string | null): number | null {
     return Math.max(0, Math.floor((Date.now() - t) / 86_400_000))
 }
 
-/** True when the stored SORA is old enough that agents should be warned. */
-export function isSoraStale(valueDate?: string | null): boolean {
+/** True when the stored SORA is old enough that agents should be warned.
+ *  `staleAfterDays` = the company's soraStaleAfterDays setting (default 5). */
+export function isSoraStale(valueDate?: string | null, staleAfterDays = SORA_STALE_AFTER_DAYS): boolean {
     const days = soraAgeDays(valueDate)
-    return days != null && days > SORA_STALE_AFTER_DAYS
+    return days != null && days > staleAfterDays
 }
 
 /** Normalize a floating benchmark string: "3MSORA" → "3M SORA", collapse spaces. */

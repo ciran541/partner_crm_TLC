@@ -19,6 +19,8 @@ import {
 export interface RefiPresentationData {
     clientName?: string
     advisorName?: string
+    /** Company setting `companyName` (cover, when there's no advisor). */
+    companyName?: string
     propertyLabel: string
     currentBank?: string
     currentRatePct?: number
@@ -111,6 +113,7 @@ export function buildRefiPresentationHtml(d: RefiPresentationData): string {
         docTitle: `Refinancing Plan${d.clientName ? ` — ${d.clientName}` : ''}`,
         heading: d.clientName ? `Prepared for ${d.clientName}` : 'Your refinancing summary',
         advisorName: d.advisorName,
+        companyName: d.companyName,
         coverStats,
         bodyHtml: sections.join('\n'),
         disclaimer: 'All figures are estimates for discussion only and are subject to the bank’s formal assessment and approval. Savings compare your current rate against the recommended package over the same outstanding loan and tenure.',

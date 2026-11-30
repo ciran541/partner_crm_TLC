@@ -23,6 +23,8 @@ export function renderPresentation(opts: {
     docTitle: string             // <title>
     heading: string              // "Prepared for X" / "Your refinancing summary"
     advisorName?: string
+    /** Company setting `companyName`, shown when there's no advisor name. */
+    companyName?: string
     coverStats: CoverStat[]
     bodyHtml: string             // concatenated section HTML
     disclaimer: string
@@ -48,7 +50,7 @@ export function renderPresentation(opts: {
       <h1>${esc(opts.heading)}</h1>
       <div class="cover-stats">${stats}</div>
       <div class="cover-foot">
-        ${opts.advisorName ? `<span>Prepared by <b>${esc(opts.advisorName)}</b></span>` : '<span>The Loan Connection</span>'}
+        ${opts.advisorName ? `<span>Prepared by <b>${esc(opts.advisorName)}</b></span>` : `<span>${esc(opts.companyName?.trim() || 'The Loan Connection')}</span>`}
         <span>${today}</span>
       </div>
     </header>

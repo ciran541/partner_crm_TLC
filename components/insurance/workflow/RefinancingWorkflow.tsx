@@ -34,6 +34,7 @@ import {
     ArrowRight, ClipboardList, CalendarClock, CalendarRange, Copy, Printer, Circle,
     Presentation, MessageSquare, Percent, Lock, Plus, Trash2, Mail,
 } from 'lucide-react'
+import { useOrgSettings } from '@/lib/settings/useOrgSettings'
 
 const pct = (frac: number, dp = 1) => `${(frac * 100).toFixed(dp)}%`
 
@@ -76,6 +77,7 @@ export default function RefinancingWorkflowPanel({
     currentStage, onStageAdvance, onSetFollowUp, followUpDate,
     hasClientName, onContinue,
 }: Props) {
+    const { submission } = useOrgSettings()   // company's bank-submission setup
     const update = (patch: Partial<RefinancingWorkflow>) => onChange({ ...data, ...patch })
     const [proposalOpen, setProposalOpen] = useState(false)
     const [presentationOpen, setPresentationOpen] = useState(false)
@@ -118,7 +120,7 @@ export default function RefinancingWorkflowPanel({
     const [showCompare, setShowCompare] = useState(false)
 
     useEffect(() => {
-        fetch('/api/insurance/rates')
+        fetch('/api/insurance/rates/sora')
             .then(r => r.json())
             .then(d => { if (d.sora) setSoraForAmort(d.sora) })
             .catch(() => {})
@@ -213,6 +215,7 @@ export default function RefinancingWorkflowPanel({
         buc: meta?.buc,
         considerations: data.considerations,
         selectedBank: data.selected_package_snapshot?.bank as string | undefined,
+        submission,
     })
     const actionsDone = data.next_actions_done ?? []
     const toggleAction = (a: string) => {

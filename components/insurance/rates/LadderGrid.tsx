@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { AlertTriangle, Check, Pencil, Plus, Trash2 } from 'lucide-react'
 import { buildLadders, issueKey, money, type RateLadder } from '@/lib/insurance/rateLadders'
 import { restrictedTo } from '@/lib/insurance/rateFilters'
-import { ladderTitle } from '@/lib/insurance/rateUpdate'
+import { ladderTitle } from '@/lib/insurance/rateUpdateEdit'
 import type { MortgagePackage, RateScheduleEntry } from '@/lib/types/rates'
 
 interface Props {

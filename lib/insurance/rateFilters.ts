@@ -14,8 +14,10 @@ export function fixedRateYears(pkg: MortgagePackage): number {
     return pkg.rate_schedule.filter(e => e.type === 'fixed' && !e.thereafter).length
 }
 
-/** Banks offered in the Rates page's Priority / Privilege Banking filter. Names must
- *  match `mortgage_packages.bank`. Finance companies (Hong Leong, Singapura) are left out. */
+/** FALLBACK for the Rates page's Priority / Privilege Banking filter. The live list
+ *  is `banks.priority_banking` (Admin → Settings → Banks, served by loadPriorityBanks()
+ *  in GET /api/insurance/rates); this is used only until that loads or if it fails.
+ *  Names must match `mortgage_packages.bank`. Finance companies are left out. */
 export const PRIORITY_BANK_OPTIONS = [
     'DBS', 'OCBC', 'UOB', 'Standard Chartered', 'Maybank', 'HSBC', 'Citibank',
     'Bank of China', 'CIMB', 'RHB', 'State Bank of India',

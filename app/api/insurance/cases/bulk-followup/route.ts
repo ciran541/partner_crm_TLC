@@ -6,6 +6,7 @@ import { syncInsuranceFollowUp } from '@/lib/google/syncFollowUpInsurance'
 import { autoRemark, followUpLimit } from '@/lib/insurance/followUps'
 import { INACTIVE_STAGE, OPEN_STAGES } from '@/lib/insurance/stages'
 import { todaySgt } from '@/lib/insurance/promotions'
+import { loadOrgSettings } from '@/lib/settings/server'
 
 const APP_URL = process.env.NEXT_PUBLIC_APP_URL ?? 'http://localhost:3000'
 export const maxDuration = 60
@@ -31,6 +32,7 @@ export async function POST(request: Request) {
     if (!parsed.success) return NextResponse.json({ error: 'Choose up to 50 cases and a follow-up date.' }, { status: 400 })
     const { ids, follow_up_date, activate } = parsed.data
     const today = todaySgt()
+    const { settings } = await loadOrgSettings(auth.orgId)
     if (follow_up_date < today) return NextResponse.json({ error: 'The follow-up date must be today or later.' }, { status: 400 })
 
     const db = await createServerSupabaseClient()
@@ -44,14 +46,14 @@ export async function POST(request: Request) {
     let updated = 0
     const one = async (c: NonNullable<typeof rows>[number]) => {
         const name = c.client_name || 'Unnamed'
-        const limit = followUpLimit(c, today, stage)
+        const limit = followUpLimit(c, today, stage, settings.lockInLimitMonths)
         if (limit && follow_up_date > limit) {
-            failed.push({ id: c.id, name, reason: `no later than ${limit.split('-').reverse().join('/')}, 2 months before the lock-in ends` })
+            failed.push({ id: c.id, name, reason: `no later than ${limit.split('-').reverse().join('/')}, ${settings.lockInLimitMonths} month${settings.lockInLimitMonths === 1 ? '' : 's'} before the lock-in ends` })
             return
         }
         const { data: saved, error: err } = await db.from('cases').update({
             follow_up_date,
-            follow_up_remark: activate ? autoRemark(stage) : c.follow_up_remark,
+            follow_up_remark: activate ? autoRemark(stage, settings.followUpRemarks) : c.follow_up_remark,
             ...(activate ? { stage } : {}),
             updated_at: new Date().toISOString(),
         }).eq('id', c.id).eq('stage', INACTIVE_STAGE).select('id')

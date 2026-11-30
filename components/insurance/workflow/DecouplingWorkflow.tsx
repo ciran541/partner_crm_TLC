@@ -15,7 +15,7 @@ import type { DecoupleWorkflow, DecoupleBorrower } from '@/lib/types/workflow'
 import type { DecouplePledge } from '@/lib/insurance/decoupleCalc'
 import { maxLoanFromPayment, monthlyInstallment, tdsrAvailable, STRESS_TEST_RATE } from '@/lib/insurance/loanCalc'
 import { computeAmortization } from '@/lib/insurance/amortCalc'
-import { type RecommendedPackage } from '@/lib/insurance/rateRecommend'
+import type { RecommendedPackage } from '@/lib/insurance/rateRecommend'
 import { promoSnapshot, type MatchedPromotion } from '@/lib/insurance/promotions'
 import { type SoraRates } from '@/lib/insurance/sora'
 import { type RateScheduleEntry } from '@/lib/types/rates'
@@ -33,6 +33,7 @@ import { submissionChecklist } from '@/lib/insurance/bankSubmission'
 import { caseDocumentsFromWorkflow } from '@/lib/insurance/caseDocuments'
 import DocumentsToPrepare from './DocumentsToPrepare'
 import ShareDocChecklist from './ShareDocChecklist'
+import { useOrgSettings } from '@/lib/settings/useOrgSettings'
 
 const DECOUPLE_PROPERTY_LABELS: Record<string, string> = {
     completed_condo: 'Completed Condo', completed_ec: 'Completed EC',
@@ -67,6 +68,7 @@ const num = (v: string | number) => {
 export default function DecouplingWorkflowPanel({
     data, onChange, clientName, clientEmail, caseId, embedded, saving, saved, hasClientName, onContinue,
 }: Props) {
+    const { submission } = useOrgSettings()   // company's bank-submission setup
     const update = (patch: Partial<DecoupleWorkflow>) => onChange({ ...data, ...patch })
     const [sendingReport, setSendingReport] = React.useState(false)
     const [reportSent, setReportSent] = React.useState(false)
@@ -104,7 +106,7 @@ export default function DecouplingWorkflowPanel({
     const [showCompare, setShowCompare] = useState(false)
 
     useEffect(() => {
-        fetch('/api/insurance/rates')
+        fetch('/api/insurance/rates/sora')
             .then(r => r.json())
             .then(d => { if (d.sora) setSoraForAmort(d.sora) })
             .catch(() => {})
@@ -142,7 +144,7 @@ export default function DecouplingWorkflowPanel({
 
     // Submission checklist (once a digital bank is picked, and the buyer needs financing)
     const submissionActions = data.requires_financing
-        ? submissionChecklist(data.selected_package_snapshot?.bank as string | undefined)
+        ? submissionChecklist(data.selected_package_snapshot?.bank as string | undefined, submission)
         : null
     const actionsDone = data.next_actions_done ?? []
     const toggleAction = (a: string) => {

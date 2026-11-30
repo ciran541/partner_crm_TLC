@@ -13,6 +13,8 @@ import TrackBoard from '@/components/insurance/cases/TrackBoard'
 import ClosedWonMonthly from '@/components/insurance/cases/ClosedWonMonthly'
 import { Empty, ErrorBox, FIELD, PageTitle, Pill, day, money } from '@/components/admin/ui'
 import type { CaseType } from '@/lib/types'
+import { useOrgSettings } from '@/lib/settings/useOrgSettings'
+import { currentTerms } from '@/lib/insurance/commission'
 
 /**
  * Premium cases across every agent. Same tabs as the agent's Cases page (Track,
@@ -33,6 +35,7 @@ export default function AdminPremiumCasesPage() {
 }
 
 function Content() {
+    const terms = currentTerms(useOrgSettings())
     const router = useRouter()
     const params = useSearchParams()
     const currentMonth = todaySgt().slice(0, 7)
@@ -97,7 +100,7 @@ function Content() {
                                         <td className="px-4 py-3"><span className="text-xs font-semibold px-2 py-1 rounded-full whitespace-nowrap" style={{ color: badge.text, background: badge.bg }}>{stageLabel(c.stage)}</span></td>
                                         <td className={`px-4 py-3 whitespace-nowrap ${late ? 'text-red-600 font-semibold' : 'text-slate-500'}`}>{day(c.follow_up_date)}</td>
                                         <td className="px-4 py-3 text-right">{loan ? money(loan) : '—'}</td>
-                                        <td className="px-4 py-3 text-right font-semibold text-emerald-700">{loan ? money(caseCommission(c).agent) : '—'}</td>
+                                        <td className="px-4 py-3 text-right font-semibold text-emerald-700">{loan ? money(caseCommission(c, terms).agent) : '—'}</td>
                                         <td className="px-4 py-3">{bucket === 'closed_paid' ? <Pill tone="green">Paid</Pill> : bucket === 'closed_unpaid' ? (paid > 0 ? <Pill tone="blue">Part paid {money(paid)}</Pill> : <Pill tone="amber">Unpaid</Pill>) : <span className="text-slate-300">—</span>}</td>
                                     </tr>
                                 )

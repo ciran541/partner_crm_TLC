@@ -23,6 +23,7 @@ import BulkInactiveBar, { BULK_MAX } from '@/components/insurance/cases/BulkInac
 import InlineAlert from '@/components/shared/InlineAlert'
 import ClosedWonMonthly from '@/components/insurance/cases/ClosedWonMonthly'
 import { todaySgt } from '@/lib/insurance/promotions'
+import { useOrgSettings } from '@/lib/settings/useOrgSettings'
 // "Track" = the open pipeline as a drag-and-drop board. It's the default view.
 // The other pills are single stages ("Touched Base" is labelled "Active").
 // Inactive goes last: it's a parking area for past clients, not a pipeline step.
@@ -34,7 +35,6 @@ const STATUS_PILL_OPTIONS = [
 ]
 
 // Potential revenue ≈ loan size × 0.15%.
-const REVENUE_RATE = 0.0015
 
 const CLOSED_WON = 'Closed Won'
 const CLOSED_LOST = 'Closed Lost'
@@ -77,6 +77,7 @@ export default function CasesPage() {
 }
 
 function CasesList() {
+    const { commissionRate } = useOrgSettings()
     const router = useRouter()
     const searchParams = useSearchParams()
     // ?new=1 (e.g. from the dashboard's "+ New Case") opens the form on arrival.
@@ -158,7 +159,7 @@ function CasesList() {
     const allPicked = pickable.length > 0 && pickable.every(c => selected.has(c.id))
     const changeStageFilter = (s: string) => { setStageFilter(s); setSelected(new Set()); setBulkNote(null) }
 
-    const potentialRevenue = loanVolume * REVENUE_RATE
+    const potentialRevenue = loanVolume * commissionRate   // company setting (open pipeline)
     const todayStr = todaySgt()
 
     const filterLabel = stageLabel(stageFilter)

@@ -38,14 +38,15 @@ import InsuranceBankDropdown from '@/components/insurance/BankDropdown'
 import RevisitControl from '@/components/insurance/cases/RevisitControl'
 import CaseJourney from '@/components/insurance/cases/CaseJourney'
 import { todaySgt } from '@/lib/insurance/promotions'
-import { CORRECTION_FEE, commissionWithFee } from '@/lib/insurance/commission'
+import { caseTerms, commissionWithFee, currentTerms } from '@/lib/insurance/commission'
 import CaseChanges from '@/components/insurance/cases/CaseChanges'
 import CorrectionNotice from '@/components/insurance/cases/CorrectionNotice'
 import FollowUpUpdateForm, { type FollowUpSaved } from '@/components/insurance/followup/FollowUpUpdateForm'
 import FollowUpHistory from '@/components/insurance/followup/FollowUpHistory'
 import { LOST_REASONS } from '@/lib/insurance/lostReasons'
 import { autoRemark, defaultClosedWonFollowUp, estimateLockInEnd, followUpBucket, lockInLimit, needsFollowUp } from '@/lib/insurance/followUps'
-import { LEAD_SOURCES, leadSourceLabel } from '@/lib/insurance/leadSources'
+import { leadSourceLabel, pickableLeadSources } from '@/lib/insurance/leadSources'
+import { useOrgSettings } from '@/lib/settings/useOrgSettings'
 
 type TabKey = 'overview' | 'workflow'
 
@@ -61,6 +62,8 @@ export default function CaseDetailPage() {
 }
 
 function CaseDetailContent() {
+    // Also loads company settings early, so the closing modals open with them.
+    const { leadSources } = useOrgSettings()
     const router = useRouter()
     const params = useParams()
     const caseId = params?.id as string
@@ -633,14 +636,14 @@ function CaseDetailContent() {
                                     <select value={caseData.lead_source || ''} onChange={e => saveLeadSource(e.target.value || null, caseData.lead_source_other ?? null)}
                                         className={`input-std ${caseData.lead_source ? '' : 'border-amber-300'}`}>
                                         <option value="">Not set</option>
-                                        {LEAD_SOURCES.map(s => <option key={s.value} value={s.value}>{s.label}</option>)}
+                                        {pickableLeadSources(caseData.lead_source, leadSources).map(s => <option key={s.value} value={s.value}>{s.label}</option>)}
                                     </select>
                                     {caseData.lead_source === 'others' && (
                                         <input type="text" defaultValue={caseData.lead_source_other || ''} maxLength={100}
                                             onBlur={e => saveLeadSource('others', e.target.value.trim() || null)} placeholder="Please specify" className="input-std" />
                                     )}
                                 </div>
-                                <span>{leadSourceLabel(caseData.lead_source)}</span>
+                                <span>{leadSourceLabel(caseData.lead_source, leadSources)}</span>
                             </GridField>
                             <GridField label="Property Address" isEditing={isEditing}>
                                 <input type="text" value={caseData.property_address || ''} onChange={e => handleFieldChange('property_address', e.target.value)} placeholder="optional" className="input-std" />
@@ -993,12 +996,13 @@ function ClosedWonModal({ initialData, caseId, onConfirm, onCancel }: {
     const [clawbackEnd, setClawbackEnd] = useState(initialData.clawback_end_date || '')
     const [remarks, setRemarks] = useState(initialData.remarks || '')
     // Follow-up is required. Until the agent picks one, it tracks the suggestion:
-    // 3 months before the new lock-in ends (else 2 years), see followUps.ts.
+    // lockInLeadMonths (company setting, default 3) before the new lock-in ends (else 2 years), see followUps.ts.
     const [followUpPicked, setFollowUpPicked] = useState(() => {
         const d = initialData.follow_up_date?.slice(0, 10)
         return d && d > todaySgt() ? d : ''
     })
-    const [followUpRemark, setFollowUpRemark] = useState(autoRemark('Closed Won'))
+    const settings = useOrgSettings()
+    const [followUpRemark, setFollowUpRemark] = useState(() => autoRemark('Closed Won', settings.followUpRemarks))
     const [reminderOptIn, setReminderOptIn] = useState(!!initialData.client_reminder_opt_in)
     const [bankers, setBankers] = useState(initialData.referred_bankers ?? [])
 
@@ -1026,7 +1030,7 @@ function ClosedWonModal({ initialData, caseId, onConfirm, onCancel }: {
     const storedLo = useRef(new Map<File, string>())
 
     useEffect(() => {
-        fetch('/api/insurance/rates').then(r => r.json()).then(d => { if (d.sora) setSora(d.sora) }).catch(() => {})
+        fetch('/api/insurance/rates/sora').then(r => r.json()).then(d => { if (d.sora) setSora(d.sora) }).catch(() => {})
     }, [])
 
     const runExtract = async (pages: File[]) => {
@@ -1145,11 +1149,12 @@ function ClosedWonModal({ initialData, caseId, onConfirm, onCancel }: {
             tenure: parseInt(loanRows[s.kind].tenure) || 0,
         }))
     const lockinYears = parseInt(lockin) || 0
-    const totals = closedWonTotals(loans, schedule, lockinYears, sora)
+    const terms = caseTerms(initialData, currentTerms(settings))
+    const totals = closedWonTotals(loans, schedule, lockinYears, sora, terms, currentTerms(settings))
     const closedOn = existing.closed_at ?? todaySgt()
     const lockInEnd = lockinYears > 0 ? (lockInEndPicked || estimateLockInEnd(closedOn, lockinYears)) : null
-    const followUp = followUpPicked || defaultClosedWonFollowUp(closedOn, lockInEnd, todaySgt())
-    const fuLimit = lockInLimit(lockInEnd, todaySgt())
+    const followUp = followUpPicked || defaultClosedWonFollowUp(closedOn, lockInEnd, todaySgt(), settings.lockInLeadMonths)
+    const fuLimit = lockInLimit(lockInEnd, todaySgt(), settings.lockInLimitMonths)
     const fuTooLate = !!fuLimit && followUp > fuLimit
     const reachable = !!(clientEmail.trim() || clientMobile.trim())
 
@@ -1217,7 +1222,7 @@ function ClosedWonModal({ initialData, caseId, onConfirm, onCancel }: {
                 remarks: remarks || undefined,
                 referred_bankers: bankers,
                 follow_up_date: followUp,
-                follow_up_remark: followUpRemark.trim() || autoRemark('Closed Won'),
+                follow_up_remark: followUpRemark.trim() || autoRemark('Closed Won', settings.followUpRemarks),
                 client_reminder_opt_in: reminderOptIn && reachable,
                 closed_won_data,
                 // Legacy columns kept in sync for existing overview/list displays.
@@ -1253,7 +1258,7 @@ function ClosedWonModal({ initialData, caseId, onConfirm, onCancel }: {
                         <AlertTriangle size={16} className="text-amber-600 shrink-0 mt-0.5" />
                         <p className="text-xs text-amber-900 leading-relaxed">
                             <b>Submitting a case as Closed Won is final.</b> You won&apos;t be able to edit it afterwards, so check every figure against the Letter of Offer.
-                            If TLC has to correct a wrong submission, a <b>${CORRECTION_FEE} correction admin fee</b> is deducted from your payout.
+                            If TLC has to correct a wrong submission, a <b>${settings.correctionFee} correction admin fee</b> is deducted from your payout.
                         </p>
                     </div>
 
@@ -1332,7 +1337,7 @@ function ClosedWonModal({ initialData, caseId, onConfirm, onCancel }: {
                                 <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 px-4 py-3 grid grid-cols-2 gap-3">
                                     <div>
                                         <p className="text-[10px] font-bold text-emerald-700 uppercase tracking-wider">Your commission (this close)</p>
-                                        <p className="text-lg font-extrabold text-emerald-700">{money(commissionWithFee(totals.originalLoanTotal, initialData.correction_fee).agent)}</p>
+                                        <p className="text-lg font-extrabold text-emerald-700">{money(commissionWithFee(totals.originalLoanTotal, initialData.correction_fee, terms).agent)}</p>
                                         {!!initialData.correction_fee && <p className="text-xs text-red-700">After {money(initialData.correction_fee)} correction fee</p>}
                                     </div>
                                     {totals.combinedOutstanding != null && (
@@ -1347,7 +1352,7 @@ function ClosedWonModal({ initialData, caseId, onConfirm, onCancel }: {
                                     <input type="checkbox" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} className="mt-0.5 w-4 h-4 accent-[#166534] shrink-0" />
                                     <span className="text-xs text-slate-700 leading-relaxed">
                                         I&apos;ve checked every detail above against the Letter of Offer. I understand this submission is <b>final</b>, and that if TLC has to correct it,
-                                        a <b>${CORRECTION_FEE} correction fee</b> will be deducted from my payout.
+                                        a <b>${settings.correctionFee} correction fee</b> will be deducted from my payout.
                                     </span>
                                 </label>
                             </div>
@@ -1613,7 +1618,7 @@ function ClosedWonModal({ initialData, caseId, onConfirm, onCancel }: {
                                 <input type="date" value={followUp} min={todaySgt()} max={fuLimit ?? undefined} onChange={e => setFollowUpPicked(e.target.value)} className="input-std" />
                                 {fuLimit && (
                                     <p className={`text-[11px] mt-1 ${fuTooLate ? 'text-red-600 font-semibold' : 'text-slate-400'}`}>
-                                        No later than {dmy(fuLimit)}, 2 months before the lock-in ends.
+                                        No later than {dmy(fuLimit)}, {settings.lockInLimitMonths} month{settings.lockInLimitMonths === 1 ? '' : 's'} before the lock-in ends.
                                     </p>
                                 )}
                                 {!followUpPicked && (
@@ -1694,7 +1699,8 @@ function ClosedLostModal({ onConfirm, onCancel }: {
     const [reason, setReason] = useState('')
     const [notes, setNotes] = useState('')
     const [followUp, setFollowUp] = useState('')
-    const [remark, setRemark] = useState(autoRemark('Closed Lost'))
+    const settings = useOrgSettings()
+    const [remark, setRemark] = useState(() => autoRemark('Closed Lost', settings.followUpRemarks))
     const [noFollowUp, setNoFollowUp] = useState(false)
     // A follow-up date is required, unless the agent chooses not to follow up at all.
     const canConfirm = !!reason && (noFollowUp || !!followUp)
@@ -1758,7 +1764,7 @@ function ClosedLostModal({ onConfirm, onCancel }: {
                 <button onClick={onCancel} className="btn-ghost flex-1 justify-center py-2.5 text-sm">Cancel</button>
                 <button
                     disabled={!canConfirm}
-                    onClick={() => onConfirm({ reason, notes, followUp, remark: remark.trim() || autoRemark('Closed Lost'), noFollowUp })}
+                    onClick={() => onConfirm({ reason, notes, followUp, remark: remark.trim() || autoRemark('Closed Lost', settings.followUpRemarks), noFollowUp })}
                     className="flex-2 py-2.5 text-sm rounded-lg font-semibold text-white flex items-center gap-2 justify-center transition-colors"
                     style={{ flex: 2, background: canConfirm ? '#dc2626' : '#fca5a5', cursor: canConfirm ? 'pointer' : 'not-allowed' }}
                 >
@@ -1833,14 +1839,15 @@ function BankerControl({ value, onSave }: { value: ReferredBanker[]; onSave: (v:
 // Payout status is read-only here: TLC records payouts in the admin console
 // (payout ledger, migration 20261202000000).
 function ClosedWonSummaryCard({ data }: { data: Case }) {
+    const current = currentTerms(useOrgSettings())
     const cwd = data.closed_won_data ?? {}
     const loans = cwd.loans ?? []
     const money = (n: number) => `$${Math.round(n).toLocaleString()}`
     const lockin = cwd.package?.lockin_years ?? 0
     const original = cwd.original_loan_total ?? loans.reduce((s, l) => s + l.amount, 0)
     const outstanding = cwd.combined_outstanding
-    const now = commissionWithFee(original, data.correction_fee)
-    const next = outstanding != null ? calculateCommission(outstanding) : null
+    const now = commissionWithFee(original, data.correction_fee, caseTerms(data, current))
+    const next = outstanding != null ? calculateCommission(outstanding, current.rate, current.share) : null
     const paid = data.commission_status === 'paid'
     const paidSoFar = Number(data.commission_paid_total ?? 0)
     const partial = !paid && paidSoFar > 0

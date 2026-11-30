@@ -6,6 +6,7 @@ import { createServerSupabaseClient } from '@/lib/supabase/server'
 import { validateIntake, intakeToCaseRow, mobileKey, type RawIntake } from '@/lib/insurance/caseIntake'
 import { loadBankNames, ownMobileIndex } from '@/lib/insurance/caseIntakeServer'
 import { syncInsuranceFollowUp } from '@/lib/google/syncFollowUpInsurance'
+import { loadOrgSettings } from '@/lib/settings/server'
 
 const APP_URL = process.env.NEXT_PUBLIC_APP_URL ?? 'http://localhost:3000'
 
@@ -191,8 +192,8 @@ export async function POST(request: Request) {
     }
 
     const db = await createServerSupabaseClient()
-    const banks = await loadBankNames(db)
-    const result = validateIntake(body, banks, { requireLeadSource: true })
+    const [banks, { settings }] = await Promise.all([loadBankNames(db), loadOrgSettings(auth.orgId)])
+    const result = validateIntake(body, banks, { requireLeadSource: true, lockInLimitMonths: settings.lockInLimitMonths, leadSources: settings.leadSources })
     if (!result.ok) return NextResponse.json({ error: result.errors.join('. '), errors: result.errors }, { status: 400 })
 
     if (!body.force) {
@@ -205,7 +206,7 @@ export async function POST(request: Request) {
         }
     }
 
-    const row = intakeToCaseRow(result.value, auth.userId)
+    const row = intakeToCaseRow(result.value, auth.userId, undefined, settings.lockInLeadMonths)
     const { data, error } = await db
         .from('cases')
         .insert(row)

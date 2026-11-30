@@ -7,6 +7,7 @@ import { autoRemark, addDays, addMonths, followUpLimit } from '@/lib/insurance/f
 import { todaySgt } from '@/lib/insurance/promotions'
 import { INACTIVE_STAGE, OPEN_STAGES, stageLabel } from '@/lib/insurance/stages'
 import type { Case } from '@/lib/types'
+import { useOrgSettings } from '@/lib/settings/useOrgSettings'
 
 /**
  * "Update follow-up" — status, next date and remark in one step.
@@ -52,6 +53,7 @@ export default function FollowUpUpdateForm({
     onCancel: () => void
 }) {
     const today = todaySgt()
+    const settings = useOrgSettings()
     const [stage, setStage] = useState(presetStage ?? c.stage)
     const stageMoved = stage !== c.stage
 
@@ -69,7 +71,7 @@ export default function FollowUpUpdateForm({
         : (current && current > today ? current : '')
     const [date, setDate] = useState(initialDate)
     const [remark, setRemark] = useState(
-        !stageMoved && c.follow_up_remark ? c.follow_up_remark : autoRemark(stage),
+        !stageMoved && c.follow_up_remark ? c.follow_up_remark : autoRemark(stage, settings.followUpRemarks),
     )
     const [remarkEdited, setRemarkEdited] = useState(false)
     const [noFollowUp, setNoFollowUp] = useState(!!c.no_follow_up && stage === 'Closed Lost')
@@ -79,14 +81,14 @@ export default function FollowUpUpdateForm({
 
     const changeStage = (s: string) => {
         setStage(s)
-        if (!remarkEdited) setRemark(autoRemark(s))
+        if (!remarkEdited) setRemark(autoRemark(s, settings.followUpRemarks))
         if (s !== 'Closed Lost') setNoFollowUp(false)
     }
 
     const reachable = !!(c.client_email?.trim() || c.client_mobile?.trim())
-    // Closed Won / Inactive: no later than 2 months before lock-in ends. A date
+    // Closed Won / Inactive: no later than N months (company setting) before lock-in ends. A date
     // saved before this rule may stay until it's changed.
-    const limit = followUpLimit(c, today, stage)
+    const limit = followUpLimit(c, today, stage, settings.lockInLimitMonths)
     const tooLate = !!limit && date > limit && (stageMoved || date !== current)
     const canSave = !saving && (noFollowUp || (!!date && date >= today && !tooLate))
 
@@ -169,7 +171,7 @@ export default function FollowUpUpdateForm({
                         <input type="date" value={date} min={today} max={limit ?? undefined} onChange={e => setDate(e.target.value)} className={input} style={{ maxWidth: 220 }} />
                         {limit && (
                             <p className={`text-[11px] mt-1 ${tooLate ? 'text-red-600 font-semibold' : 'text-slate-400'}`}>
-                                No later than {fmtDay(limit)}, 2 months before the lock-in ends.
+                                No later than {fmtDay(limit)}, {settings.lockInLimitMonths} month{settings.lockInLimitMonths === 1 ? '' : 's'} before the lock-in ends.
                             </p>
                         )}
                         {carriedOverdue && date === today && (

@@ -21,6 +21,7 @@
 import { createAdminClient } from '@/lib/supabase/admin'
 import { sendToPrivyr } from '@/lib/privyr/sendToPrivyr'
 import { sendClientLoanReminder } from '@/lib/email/sendClientLoanReminder'
+import { loadOrgSettings, orgIdOf } from '@/lib/settings/server'
 import { todaySgt } from '@/lib/insurance/promotions'
 import { addDays, caseLockInEnd, reminderDue, REMINDER_CATCH_UP_DAYS } from '@/lib/insurance/followUps'
 import type { ClosedWonData } from '@/lib/types'
@@ -32,7 +33,7 @@ export interface InsuranceFollowUpResult {
     errors: string[]
 }
 
-interface Agent { name: string; mobile: string | null; email: string | null }
+interface Agent { name: string; mobile: string | null; email: string | null; orgId: string }
 
 export async function processInsuranceFollowUps(): Promise<InsuranceFollowUpResult> {
     const admin = createAdminClient()
@@ -62,13 +63,16 @@ export async function processInsuranceFollowUps(): Promise<InsuranceFollowUpResu
         const hit = agents.get(id)
         if (hit) return hit
         const [{ data: profile }, { data: auth }] = await Promise.all([
-            admin.from('profiles').select('name, full_name, mobile').eq('id', id).single(),
+            // '*' (not a column list) so a missing org_id column before the settings
+            // migration can't make this lookup fail and blank the agent's name.
+            admin.from('profiles').select('*').eq('id', id).single(),
             admin.auth.admin.getUserById(id),
         ])
         const agent = {
             name: profile?.full_name || profile?.name || 'Your loan specialist',
             mobile: profile?.mobile ?? null,
             email: auth?.user?.email ?? null,
+            orgId: orgIdOf(profile as { org_id?: string } | null),
         }
         agents.set(id, agent)
         return agent
@@ -110,6 +114,7 @@ export async function processInsuranceFollowUps(): Promise<InsuranceFollowUpResu
         if (c.client_email?.trim()) {
             try {
                 const agent = await agentFor(c.created_by)
+                const { settings } = await loadOrgSettings(agent.orgId)
                 await sendClientLoanReminder({
                     to: c.client_email.trim(),
                     clientName: c.client_name ?? '',
@@ -118,7 +123,7 @@ export async function processInsuranceFollowUps(): Promise<InsuranceFollowUpResu
                     agentEmail: agent.email,
                     bank,
                     lockInEnd,
-                })
+                }, settings.reminderEmail, settings.companyName)
                 result.emailsSent++
                 delivered = true
             } catch (err) {

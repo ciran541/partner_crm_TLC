@@ -14,10 +14,16 @@ export interface CommissionResult {
     tlc: number
 }
 
-export function calculateCommission(outstandingLoanAmount: number): CommissionResult {
-    const gross = round2(outstandingLoanAmount * COMMISSION_RATE)
-    const agent = round2(gross * AGENT_SHARE)
-    const tlc = round2(gross * TLC_SHARE)
+/**
+ * `rate` / `share` default to the constants above (Basic & Starter always use
+ * them). Premium passes a case's own terms (lib/insurance/commission.ts).
+ */
+export function calculateCommission(outstandingLoanAmount: number, rate = COMMISSION_RATE, share = AGENT_SHARE): CommissionResult {
+    const gross = round2(outstandingLoanAmount * rate)
+    const agent = round2(gross * share)
+    // 1 − share is rounded so 1 − 0.9 is exactly 0.1 (raw floats give 0.0999…,
+    // which rounds differently at half cents).
+    const tlc = round2(gross * (share === AGENT_SHARE ? TLC_SHARE : Math.round((1 - share) * 1e6) / 1e6))
     return { gross, agent, tlc }
 }
 

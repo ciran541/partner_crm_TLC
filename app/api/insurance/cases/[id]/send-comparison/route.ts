@@ -7,6 +7,7 @@ import { loadPackages } from '@/lib/insurance/ratesCache'
 import { buildCompareReportHtml } from '@/lib/insurance/compareReport'
 import { generatePdf } from '@/lib/email/generatePdf'
 import { sendPackageComparison } from '@/lib/email/sendPackageComparison'
+import { settingsFor } from '@/lib/settings/server'
 
 // POST /api/insurance/cases/[id]/send-comparison
 // Body: { packageIds: string[], loan?: number, tenure?: number }
@@ -83,6 +84,7 @@ export async function POST(
             packages, sora, loan, tenureYears: tenure,
             clientName: row.client_name ?? undefined,
             advisorName: agentName || undefined,
+            companyName: (await settingsFor(profile)).companyName,
         })
         const pdfBuffer = await generatePdf(html)
         await sendPackageComparison({
@@ -90,6 +92,7 @@ export async function POST(
             clientName: row.client_name ?? undefined,
             agentEmail,
             agentName: agentName || undefined,
+            companyName: (await settingsFor(profile)).companyName,
             packageCount: packages.length,
             pdfBuffer,
         })

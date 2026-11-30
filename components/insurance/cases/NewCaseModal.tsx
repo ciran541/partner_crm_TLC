@@ -9,8 +9,9 @@ import { formatMoneyInput } from '@/lib/utils/formatCurrency'
 import { INTAKE_CASE_TYPES, INTAKE_PROPERTY_TYPES } from '@/lib/insurance/caseIntake'
 import { CREATABLE_STAGES, INACTIVE_STAGE, stageLabel } from '@/lib/insurance/stages'
 import { invalidateCaseData } from '@/lib/insurance/caseCache'
-import { LEAD_SOURCES } from '@/lib/insurance/leadSources'
+import { activeLeadSources } from '@/lib/insurance/leadSources'
 import type { CaseType, PipelineStage } from '@/lib/types'
+import { useOrgSettings } from '@/lib/settings/useOrgSettings'
 
 /**
  * "+ New Case" — key in a client directly (no workflow). Everything entered also
@@ -54,6 +55,8 @@ export default function NewCaseModal({ onClose, onCreated }: {
     onClose: () => void
     onCreated: (id: string) => void
 }) {
+    const { leadSources } = useOrgSettings()
+    const shownSources = activeLeadSources(leadSources)
     const [form, setForm] = useState<Form>(() => blankForm())
     const [saving, setSaving] = useState(false)
     const [error, setError] = useState<string | null>(null)
@@ -94,7 +97,7 @@ export default function NewCaseModal({ onClose, onCreated }: {
     }
 
     const canSave = form.client_name.trim() !== '' && form.client_mobile.trim() !== '' && form.lead_source !== '' && !saving
-    const sourceInfo = LEAD_SOURCES.find(s => s.value === form.lead_source)
+    const sourceInfo = shownSources.find(s => s.value === form.lead_source)
 
     return (
         <Modal title="New Case" onClose={onClose} size="lg">
@@ -149,9 +152,9 @@ export default function NewCaseModal({ onClose, onCreated }: {
                         <Field label="Lead Source" required>
                             <select className={inp} value={form.lead_source} onChange={e => set('lead_source', e.target.value)}>
                                 <option value="" disabled>Where did this lead come from?</option>
-                                {LEAD_SOURCES.map(s => <option key={s.value} value={s.value}>{s.label}</option>)}
+                                {shownSources.map(s => <option key={s.value} value={s.value}>{s.label}</option>)}
                             </select>
-                            {sourceInfo && sourceInfo.value !== 'others' && (
+                            {sourceInfo && sourceInfo.value !== 'others' && sourceInfo.includes && (
                                 <p className="text-[11px] text-slate-400 mt-1">{sourceInfo.includes}</p>
                             )}
                         </Field>

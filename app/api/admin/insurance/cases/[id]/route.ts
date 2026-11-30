@@ -3,8 +3,8 @@ import { z } from 'zod'
 import { requireAdminUser } from '@/lib/auth/requireAdmin'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { rpcError } from '@/lib/admin/rpcError'
-import { CORRECTION_FEE } from '@/lib/insurance/commission'
 import { isLeadSource } from '@/lib/insurance/leadSources'
+import { loadOrgSettings, orgIdOfUser } from '@/lib/settings/server'
 import { closedWonTotals, loanSpecsFor, packageSummary } from '@/lib/insurance/closedWon'
 import { getCurrentSora } from '@/lib/insurance/sora'
 import { syncInsuranceFollowUp } from '@/lib/google/syncFollowUpInsurance'
@@ -18,7 +18,8 @@ const money = z.number().min(0).max(999_999_999).nullable()
 const changes = z.strictObject({
     client_name: z.string().trim().min(1, 'Client name is required').max(200),
     client_mobile: text(50), client_email: text(200),
-    lead_source: z.string().nullable().refine(v => v === null || isLeadSource(v), 'Invalid lead source'),
+    // Checked against the case owner's company list after loading the case (and by the DB trigger).
+    lead_source: z.string().max(60).nullable(),
     lead_source_other: text(200),
     referred_bankers: z.array(z.object({ bank: z.string().max(100), name: z.string().max(100) })).max(20),
     follow_up_date: DATE, follow_up_remark: text(500), remarks: text(5000),
@@ -69,6 +70,10 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
     if (!before) return NextResponse.json({ error: 'Case not found' }, { status: 404 })
 
     const out: Record<string, unknown> = { ...body.changes }
+    if (typeof out.lead_source === 'string' && out.lead_source !== before.lead_source) {
+        const { settings } = await loadOrgSettings(await orgIdOfUser(before.created_by))
+        if (!isLeadSource(out.lead_source, settings.leadSources)) return NextResponse.json({ error: 'Invalid lead source' }, { status: 400 })
+    }
     if (out.lead_source !== undefined && out.lead_source !== 'others') out.lead_source_other = null
 
     const type = (out.case_type ?? before.case_type) as CaseType
@@ -121,7 +126,10 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
 
     const { data, error } = await db.rpc('admin_edit_case', {
         p_case: id, p_actor: auth.userId, p_expected: body.updated_at, p_changes: out,
-        p_reason: body.reason ?? null, p_fee: body.charge ? CORRECTION_FEE : 0, p_reopen: false,
+        p_reason: body.reason ?? null,
+        // The fee is the case owner's company setting (correctionFee, default $50).
+        p_fee: body.charge ? (await loadOrgSettings(await orgIdOfUser(before.created_by))).settings.correctionFee : 0,
+        p_reopen: false,
     })
     if (error) return rpcError('admin edit case', error, 'Could not save the changes.')
     const saved = data as Case

@@ -1,0 +1,50 @@
+[
+ {
+  "params": {
+   "to": "a@b.c",
+   "clientName": "Tan Ah Kow",
+   "agentName": "Mary Lim",
+   "agentMobile": "91234567",
+   "agentEmail": "mary@x.sg",
+   "bank": "DBS",
+   "lockInEnd": "2027-03-31"
+  },
+  "out": {
+   "subject": "Time to review your home loan, Tan",
+   "html": "<!DOCTYPE html>\n<html>\n<body style=\"margin:0;padding:0;background:#f8fafc;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;\">\n  <table width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#f8fafc;padding:32px 16px;\">\n    <tr><td align=\"center\">\n      <table width=\"560\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:560px;background:white;border-radius:12px;overflow:hidden;box-shadow:0 1px 3px rgba(0,0,0,0.1);\">\n        <tr><td style=\"background:#052d4a;padding:28px 36px;\">\n          <p style=\"margin:0;color:rgba(255,255,255,0.75);font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:1px;\">The Loan Connection</p>\n          <h1 style=\"margin:8px 0 0;color:white;font-size:21px;font-weight:700;\">Time to review your home loan</h1>\n        </td></tr>\n        <tr><td style=\"padding:28px 36px;color:#334155;font-size:15px;line-height:1.6;\">\n          <p style=\"margin:0 0 14px;\">Hi Tan,</p>\n          <p style=\"margin:0 0 14px;\">When you took up your home loan with DBS, you asked us to remind you when it was time to review it. Your current lock-in period ends on 31 March 2027.</p>\n          <p style=\"margin:0 0 14px;\">Once a lock-in period ends, the interest rate on many loans goes up. Reviewing your loan before then gives you time to compare what banks are offering and decide whether to reprice or refinance.</p>\n          <p style=\"margin:0 0 10px;\">Mary Lim will be in touch to go through your options. If you&#39;d like to talk sooner, you can reach them directly:</p>\n          <table cellpadding=\"0\" cellspacing=\"0\" style=\"margin:0 0 18px;background:#f1f5f9;border-radius:8px;width:100%;\"><tr><td style=\"padding:14px 16px;\">\n            <p style=\"margin:0 0 4px;font-weight:700;color:#052d4a;\">Mary Lim</p>\n            <p style=\"margin:0;color:#475569;font-size:14px;\">Mobile: 91234567</p><p style=\"margin:0;color:#475569;font-size:14px;\">Email: mary@x.sg</p>\n          </td></tr></table>\n          <p style=\"margin:0;\">The Loan Connection</p>\n        </td></tr>\n        <tr><td style=\"padding:16px 36px 24px;border-top:1px solid #f1f5f9;color:#94a3b8;font-size:12px;line-height:1.5;\">You&#39;re receiving this because you agreed to a reminder from Mary Lim at The Loan Connection. If you&#39;d rather not get these, just reply and let us know.</td></tr>\n      </table>\n    </td></tr>\n  </table>\n</body>\n</html>",
+   "text": "Hi Tan,\n\nWhen you took up your home loan with DBS, you asked us to remind you when it was time to review it. Your current lock-in period ends on 31 March 2027.\n\nOnce a lock-in period ends, the interest rate on many loans goes up. Reviewing your loan before then gives you time to compare what banks are offering and decide whether to reprice or refinance.\n\nMary Lim will be in touch to go through your options. If you'd like to talk sooner, you can reach them directly:\nMobile: 91234567\nEmail: mary@x.sg\n\nThe Loan Connection\n\nYou're receiving this because you agreed to a reminder from Mary Lim at The Loan Connection. If you'd rather not get these, just reply and let us know."
+  }
+ },
+ {
+  "params": {
+   "to": "a@b.c",
+   "clientName": "  ",
+   "agentName": "",
+   "agentMobile": null,
+   "agentEmail": null,
+   "bank": null,
+   "lockInEnd": null
+  },
+  "out": {
+   "subject": "Time to review your home loan, there",
+   "html": "<!DOCTYPE html>\n<html>\n<body style=\"margin:0;padding:0;background:#f8fafc;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;\">\n  <table width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#f8fafc;padding:32px 16px;\">\n    <tr><td align=\"center\">\n      <table width=\"560\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:560px;background:white;border-radius:12px;overflow:hidden;box-shadow:0 1px 3px rgba(0,0,0,0.1);\">\n        <tr><td style=\"background:#052d4a;padding:28px 36px;\">\n          <p style=\"margin:0;color:rgba(255,255,255,0.75);font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:1px;\">The Loan Connection</p>\n          <h1 style=\"margin:8px 0 0;color:white;font-size:21px;font-weight:700;\">Time to review your home loan</h1>\n        </td></tr>\n        <tr><td style=\"padding:28px 36px;color:#334155;font-size:15px;line-height:1.6;\">\n          <p style=\"margin:0 0 14px;\">Hi there,</p>\n          <p style=\"margin:0 0 14px;\">When you took up your home loan, you asked us to remind you when it was time to review it.</p>\n          <p style=\"margin:0 0 14px;\">Once a lock-in period ends, the interest rate on many loans goes up. Reviewing your loan before then gives you time to compare what banks are offering and decide whether to reprice or refinance.</p>\n          <p style=\"margin:0 0 10px;\">Your loan specialist will be in touch to go through your options. If you&#39;d like to talk sooner, you can reach them directly:</p>\n          \n          <p style=\"margin:0;\">The Loan Connection</p>\n        </td></tr>\n        <tr><td style=\"padding:16px 36px 24px;border-top:1px solid #f1f5f9;color:#94a3b8;font-size:12px;line-height:1.5;\">You&#39;re receiving this because you agreed to a reminder from Your loan specialist at The Loan Connection. If you&#39;d rather not get these, just reply and let us know.</td></tr>\n      </table>\n    </td></tr>\n  </table>\n</body>\n</html>",
+   "text": "Hi there,\n\nWhen you took up your home loan, you asked us to remind you when it was time to review it.\n\nOnce a lock-in period ends, the interest rate on many loans goes up. Reviewing your loan before then gives you time to compare what banks are offering and decide whether to reprice or refinance.\n\nYour loan specialist will be in touch to go through your options. If you'd like to talk sooner, you can reach them directly:\n\nThe Loan Connection\n\nYou're receiving this because you agreed to a reminder from Your loan specialist at The Loan Connection. If you'd rather not get these, just reply and let us know."
+  }
+ },
+ {
+  "params": {
+   "to": "a@b.c",
+   "clientName": "O'Brien <Jr>",
+   "agentName": "Ali & Co",
+   "agentMobile": null,
+   "agentEmail": "ali@x.sg",
+   "bank": "Standard Chartered",
+   "lockInEnd": null
+  },
+  "out": {
+   "subject": "Time to review your home loan, O'Brien",
+   "html": "<!DOCTYPE html>\n<html>\n<body style=\"margin:0;padding:0;background:#f8fafc;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;\">\n  <table width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#f8fafc;padding:32px 16px;\">\n    <tr><td align=\"center\">\n      <table width=\"560\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:560px;background:white;border-radius:12px;overflow:hidden;box-shadow:0 1px 3px rgba(0,0,0,0.1);\">\n        <tr><td style=\"background:#052d4a;padding:28px 36px;\">\n          <p style=\"margin:0;color:rgba(255,255,255,0.75);font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:1px;\">The Loan Connection</p>\n          <h1 style=\"margin:8px 0 0;color:white;font-size:21px;font-weight:700;\">Time to review your home loan</h1>\n        </td></tr>\n        <tr><td style=\"padding:28px 36px;color:#334155;font-size:15px;line-height:1.6;\">\n          <p style=\"margin:0 0 14px;\">Hi O&#39;Brien,</p>\n          <p style=\"margin:0 0 14px;\">When you took up your home loan with Standard Chartered, you asked us to remind you when it was time to review it.</p>\n          <p style=\"margin:0 0 14px;\">Once a lock-in period ends, the interest rate on many loans goes up. Reviewing your loan before then gives you time to compare what banks are offering and decide whether to reprice or refinance.</p>\n          <p style=\"margin:0 0 10px;\">Ali &amp; Co will be in touch to go through your options. If you&#39;d like to talk sooner, you can reach them directly:</p>\n          <table cellpadding=\"0\" cellspacing=\"0\" style=\"margin:0 0 18px;background:#f1f5f9;border-radius:8px;width:100%;\"><tr><td style=\"padding:14px 16px;\">\n            <p style=\"margin:0 0 4px;font-weight:700;color:#052d4a;\">Ali &amp; Co</p>\n            <p style=\"margin:0;color:#475569;font-size:14px;\">Email: ali@x.sg</p>\n          </td></tr></table>\n          <p style=\"margin:0;\">The Loan Connection</p>\n        </td></tr>\n        <tr><td style=\"padding:16px 36px 24px;border-top:1px solid #f1f5f9;color:#94a3b8;font-size:12px;line-height:1.5;\">You&#39;re receiving this because you agreed to a reminder from Ali &amp; Co at The Loan Connection. If you&#39;d rather not get these, just reply and let us know.</td></tr>\n      </table>\n    </td></tr>\n  </table>\n</body>\n</html>",
+   "text": "Hi O'Brien,\n\nWhen you took up your home loan with Standard Chartered, you asked us to remind you when it was time to review it.\n\nOnce a lock-in period ends, the interest rate on many loans goes up. Reviewing your loan before then gives you time to compare what banks are offering and decide whether to reprice or refinance.\n\nAli & Co will be in touch to go through your options. If you'd like to talk sooner, you can reach them directly:\nEmail: ali@x.sg\n\nThe Loan Connection\n\nYou're receiving this because you agreed to a reminder from Ali & Co at The Loan Connection. If you'd rather not get these, just reply and let us know."
+  }
+ }
+]

@@ -5,6 +5,7 @@ import type { EquityLoanWorkflow } from '@/lib/types/workflow'
 import type { SoraRates } from '@/lib/insurance/sora'
 import { buildEquityLoanPresentationHtml } from '@/lib/insurance/equityLoanReport'
 import { X, Printer, Sparkles } from 'lucide-react'
+import { useOrgSettings } from '@/lib/settings/useOrgSettings'
 
 interface Props {
     clientName?: string
@@ -16,11 +17,12 @@ interface Props {
 
 // Renders the exact same HTML as the printed/emailed PDF (single source of truth).
 export default function EquityLoanPresentation({ clientName, advisorName, workflow, sora, onClose }: Props) {
+    const { companyName } = useOrgSettings()
     const frameRef = useRef<HTMLIFrameElement>(null)
 
     const html = useMemo(
-        () => buildEquityLoanPresentationHtml({ clientName, advisorName, workflow, sora }),
-        [clientName, advisorName, workflow, sora],
+        () => buildEquityLoanPresentationHtml({ clientName, advisorName, companyName, workflow, sora }),
+        [clientName, advisorName, companyName, workflow, sora],
     )
 
     useEffect(() => {

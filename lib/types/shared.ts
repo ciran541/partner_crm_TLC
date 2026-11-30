@@ -26,6 +26,7 @@ export interface Profile {
     status: UserStatus
     created_at: string
     email?: string  // Derived from auth.users, not stored in profiles
+    org_id?: string // Company (organisations); absent only before 20261220000000_org_settings is applied
 
     // Property-agent fields (nullable for insurance users)
     full_name?: string

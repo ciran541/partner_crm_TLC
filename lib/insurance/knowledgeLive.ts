@@ -4,10 +4,10 @@ import { getAllBenchmarks, getCurrentSora, type SoraRates } from '@/lib/insuranc
 import { loadPackages } from '@/lib/insurance/ratesCache'
 import { loadPromotions } from '@/lib/insurance/promotionsCache'
 import { isActive, todaySgt } from '@/lib/insurance/promotions'
-import { formatRateEntry, isSoraStale } from '@/lib/insurance/rateSchedule'
+import { formatRateEntry, isSoraStale, SORA_STALE_AFTER_DAYS } from '@/lib/insurance/rateSchedule'
 import { fixedRateYears, shortLoan, stripBankPrefix } from '@/lib/insurance/rateFilters'
 import { money } from '@/lib/insurance/knowledgeCalc'
-import { effectiveRate } from '@/lib/insurance/rateRecommend'
+import { effectiveRate } from '@/lib/insurance/ratePricing'
 import type { MortgagePackage, RateCategory } from '@/lib/types/rates'
 
 export type LiveKind = 'sora' | 'rates' | 'promotions'
@@ -121,7 +121,7 @@ export const niceDate = (ymd: string) => new Date(`${ymd.slice(0, 10)}T00:00:00Z
 
 const HEADING: Record<RateCategory, string> = { Fixed: 'Fixed', 'Floating (Completed)': 'Floating', BUC: 'Under construction (BUC)' }
 
-export function ratesReply(packages: MortgagePackage[], question: string, sora: SoraRates | null, benchmarkDates: Record<string, string> = {}, today = todaySgt()): LiveReply {
+export function ratesReply(packages: MortgagePackage[], question: string, sora: SoraRates | null, benchmarkDates: Record<string, string> = {}, today = todaySgt(), staleAfterDays = SORA_STALE_AFTER_DAYS): LiveReply {
     const q = question.toLowerCase()
     const categories = wantedCategories(q)
     const only = categories.length === 1 ? categories[0] : null
@@ -147,7 +147,7 @@ export function ratesReply(packages: MortgagePackage[], question: string, sora: 
     const dates = all.map(x => x.pkg.last_updated).sort()
     const allOld = dates.length > 0 && dates.every(d => d < oldBefore)
     const floats = all.some(x => x.pkg.rate_schedule[0].type === 'floating')
-    const soraOld = floats && isSoraStale(sora?.value_date)
+    const soraOld = floats && isSoraStale(sora?.value_date, staleAfterDays)
     const scope = [banks.join(' and '), years && `${years}-year${lock || (only && only !== 'Fixed') ? ' lock-in' : ''}`, type === 'hdb' ? 'HDB' : type === 'private' ? 'private property' : '', noLock && 'no lock-in', loan && `${shortLoan(loan)} loan`].filter(Boolean).join(', ')
 
     const row = ({ pkg: p, rate }: RankedPackage): LiveRow => {
@@ -201,7 +201,7 @@ export function ratesReply(packages: MortgagePackage[], question: string, sora: 
  * The SORA figures a question asks for: "3M SORA" gets only 3M, "1M or 3M SORA"
  * both, plain "SORA" all three. Answer what was asked, not everything we have.
  */
-export function soraReply(s: SoraRates, question: string): LiveReply {
+export function soraReply(s: SoraRates, question: string, staleAfterDays = SORA_STALE_AFTER_DAYS): LiveReply {
     const q = question.toLowerCase()
     const p = (n: number | null) => n == null ? '–' : `${n.toFixed(4)}%`
     const all = [
@@ -218,19 +218,20 @@ export function soraReply(s: SoraRates, question: string): LiveReply {
         kind: 'sora', title: asked.length === 1 ? asked[0].short : 'SORA', asOf: niceDate(s.value_date),
         href: '/insurance/dashboard/rates', hrefLabel: asked.length ? 'All SORA rates' : 'Open Rates',
         stats: shown.map(({ label, value }) => ({ label, value })),
-        warning: isSoraStale(s.value_date) ? 'This figure is more than 5 days old. Check MAS before quoting.' : null,
+        warning: isSoraStale(s.value_date, staleAfterDays) ? `This figure is more than ${staleAfterDays} day${staleAfterDays === 1 ? '' : 's'} old. Check MAS before quoting.` : null,
         notes: ['Source: MAS.'],
     }
 }
 
-export async function runLive(kind: LiveKind, question: string): Promise<LiveReply | null> {
+/** `staleAfterDays` = the company's soraStaleAfterDays setting. */
+export async function runLive(kind: LiveKind, question: string, staleAfterDays = SORA_STALE_AFTER_DAYS): Promise<LiveReply | null> {
     if (kind === 'sora') {
         const s = await getCurrentSora()
-        return s ? soraReply(s, question) : null
+        return s ? soraReply(s, question, staleAfterDays) : null
     }
     if (kind === 'rates') {
         const [packages, sora, marks] = await Promise.all([loadPackages(), getCurrentSora(), getAllBenchmarks()])
-        return ratesReply(packages, question, sora, Object.fromEntries(marks.map(m => [m.key, m.updated_at ?? ''])))
+        return ratesReply(packages, question, sora, Object.fromEntries(marks.map(m => [m.key, m.updated_at ?? ''])), undefined, staleAfterDays)
     }
     const banks = banksIn(question)
     const open = (await loadPromotions()).filter(p => p.status === 'published' && isActive(p) && isBank(p, banks))

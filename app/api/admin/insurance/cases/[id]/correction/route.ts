@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { requireAdminUser } from '@/lib/auth/requireAdmin'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { rpcError } from '@/lib/admin/rpcError'
-import { CORRECTION_FEE } from '@/lib/insurance/commission'
+import { loadOrgSettings, orgIdOfUser } from '@/lib/settings/server'
 
 const schema = z.object({ reason: z.string().trim().min(1).max(2000), charge: z.boolean(), updated_at: z.string() })
 
@@ -18,9 +18,17 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     const { id } = await context.params
     const parsed = schema.safeParse(await request.json().catch(() => null))
     if (!parsed.success) return NextResponse.json({ error: 'Give a reason and decide on the fee.' }, { status: 400 })
-    const { data, error } = await createAdminClient().rpc('admin_edit_case', {
+    const db = createAdminClient()
+    // The fee is the case owner's company setting (correctionFee, default $50).
+    let fee = 0
+    if (parsed.data.charge) {
+        const { data: owner } = await db.from('cases').select('created_by').eq('id', id).maybeSingle()
+        if (!owner) return NextResponse.json({ error: 'Case not found' }, { status: 404 })
+        fee = (await loadOrgSettings(await orgIdOfUser(owner.created_by as string))).settings.correctionFee
+    }
+    const { data, error } = await db.rpc('admin_edit_case', {
         p_case: id, p_actor: auth.userId, p_expected: parsed.data.updated_at, p_changes: {},
-        p_reason: parsed.data.reason, p_fee: parsed.data.charge ? CORRECTION_FEE : 0, p_reopen: true,
+        p_reason: parsed.data.reason, p_fee: fee, p_reopen: true,
     })
     if (error) return rpcError('correction', error, 'Unable to send the case back.')
     return NextResponse.json(data)

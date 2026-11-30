@@ -6,7 +6,7 @@
 
 import type { MortgagePackage, RateScheduleEntry } from '@/lib/types/rates'
 import type { SoraRates } from '@/lib/insurance/sora'
-import { effectiveRate, projectPackage } from '@/lib/insurance/rateRecommend'
+import { effectiveRate, projectPackage } from '@/lib/insurance/ratePricing'
 import { formatRateEntry } from '@/lib/insurance/rateSchedule'
 import { shortLoan, stripBankPrefix, packageStyle } from '@/lib/insurance/rateFilters'
 import { renderPresentation, section, money, esc, type CoverStat } from '@/lib/insurance/presentationShell'
@@ -18,6 +18,8 @@ export interface CompareReportData {
     tenureYears: number | null
     clientName?: string
     advisorName?: string
+    /** Company setting `companyName` (cover, when there's no advisor). */
+    companyName?: string
     autoPrint?: boolean
 }
 
@@ -145,6 +147,7 @@ export function buildCompareReportHtml(d: CompareReportData): string {
         docTitle: 'Mortgage Package Comparison',
         heading: d.clientName ? `Prepared for ${d.clientName}` : 'Mortgage package comparison',
         advisorName: d.advisorName,
+        companyName: d.companyName,
         coverStats,
         bodyHtml: section(
             'Side-by-side comparison',

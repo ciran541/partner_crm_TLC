@@ -18,7 +18,7 @@
  *   - Source conversion compares leads and wins from the SAME cohort.
  */
 
-import { LEAD_SOURCES, NOT_SET, NOT_SET_LABEL } from '@/lib/insurance/leadSources'
+import { LEAD_SOURCES, NOT_SET, NOT_SET_LABEL, type LeadSourceInfo } from '@/lib/insurance/leadSources'
 import { lostReasonGroup, type LostReasonGroup } from '@/lib/insurance/lostReasons'
 
 export interface ClosedRow { month: string; source: string; cases: number; loan_volume: number }
@@ -123,8 +123,13 @@ export interface SourceRow {
  * Feb 2027 stays in 2026, as "closed later". A closing dated before its lead
  * (backdated) counts as closed the same year.
  */
-export function sourceBreakdown(data: DashboardData, year: number): SourceRow[] {
-    const order = [...LEAD_SOURCES.map(s => s.value as string), NOT_SET]
+export function sourceBreakdown(data: DashboardData, year: number, sources: readonly LeadSourceInfo[] = LEAD_SOURCES): SourceRow[] {
+    // The company's list (hidden sources included: their cases still count), then
+    // any other code found in the data, then "Not set".
+    const known = sources.map(s => s.value)
+    const found = [...new Set([...data.leads.map(r => r.source), ...(data.won_by_year ?? []).map(r => r.source)])]
+        .filter(c => c !== NOT_SET && !known.includes(c))
+    const order = [...known, ...found, NOT_SET]
     const rows = order.map(source => {
         const wonRows = (data.won_by_year ?? []).filter(r => r.source === source && r.year === year)
         const sum = (rs: WonByYearRow[]) => ({
@@ -138,7 +143,7 @@ export function sourceBreakdown(data: DashboardData, year: number): SourceRow[] 
         const won = leads.reduce((s, r) => s + Number(r.won), 0)
         return {
             source,
-            label: LEAD_SOURCES.find(s => s.value === source)?.label ?? NOT_SET_LABEL,
+            label: sources.find(s => s.value === source)?.label ?? (source === NOT_SET ? NOT_SET_LABEL : source),
             closedCases: same.cases,
             closedVolume: same.volume,
             laterCases: later.cases,

@@ -5,9 +5,10 @@ import { CheckCircle2, AlertCircle, CopyX, Loader2, Pencil, Trash2, Undo2, Chevr
 import { INTAKE_CASE_TYPES, INTAKE_PROPERTY_TYPES, type CaseIntake } from '@/lib/insurance/caseIntake'
 import { CREATABLE_STAGES, stageLabel } from '@/lib/insurance/stages'
 import { FIELD_LABELS } from '@/lib/insurance/columnMatch'
-import { LEAD_SOURCES } from '@/lib/insurance/leadSources'
+import { activeLeadSources } from '@/lib/insurance/leadSources'
 import { reviewRows, rowsWithSameValue, type ReviewInput, type ReviewStatus } from '@/lib/insurance/importReview'
 import { askConfirm } from '@/components/shared/ConfirmDialog'
+import { useOrgSettings } from '@/lib/settings/useOrgSettings'
 
 /**
  * Mass upload — review + fix in place.
@@ -35,7 +36,6 @@ const EDIT_FIELDS: Field[] = [
 const SELECTS: Partial<Record<Field, { value: string; label: string }[]>> = {
     case_type: INTAKE_CASE_TYPES.map(t => ({ value: t.label, label: t.label })),
     stage: CREATABLE_STAGES.map(s => ({ value: s, label: stageLabel(s) })),
-    lead_source: LEAD_SOURCES.map(s => ({ value: s.label, label: s.label })),
     property_type: INTAKE_PROPERTY_TYPES.map(p => ({ value: p, label: p })),
     property_use: [{ value: 'Own stay', label: 'Own stay' }, { value: 'Investment', label: 'Investment' }],
     borrower_residency: [{ value: 'Singaporean', label: 'Singaporean' }, { value: 'PR', label: 'PR' }, { value: 'Foreigner', label: 'Foreigner' }],
@@ -61,12 +61,14 @@ export default function CaseImportReview({ initialRows, banks, existing, busy, e
     onBack: () => void
     onImport: (ready: CaseIntake[], removed: number) => void
 }) {
+    const { lockInLimitMonths, leadSources } = useOrgSettings()
+    const shownSources = activeLeadSources(leadSources)
     const [rows, setRows] = useState<ReviewInput[]>(initialRows)
     const existingMap = useMemo(() => new Map(existing), [existing])
-    const review = useMemo(() => reviewRows(rows, banks, existingMap), [rows, banks, existingMap])
+    const review = useMemo(() => reviewRows(rows, banks, existingMap, lockInLimitMonths, leadSources), [rows, banks, existingMap, lockInLimitMonths, leadSources])
     const { counts } = review
 
-    const [filter, setFilter] = useState<Filter>(() => (reviewRows(initialRows, banks, new Map(existing)).counts.error > 0 ? 'error' : 'all'))
+    const [filter, setFilter] = useState<Filter>(() => (reviewRows(initialRows, banks, new Map(existing), lockInLimitMonths, leadSources).counts.error > 0 ? 'error' : 'all'))
     const [open, setOpen] = useState<Set<number>>(new Set())          // rows the agent opened to edit
     const [showAll, setShowAll] = useState<Set<number>>(new Set())    // rows showing every field
     // Value a field held when the agent started fixing it — powers "apply to all rows with this value".
@@ -126,7 +128,7 @@ export default function CaseImportReview({ initialRows, banks, existing, busy, e
                     <select value="" onChange={e => setSourceForBlank(e.target.value)} aria-label="Lead source for rows without one"
                         className="h-9 px-2.5 text-sm rounded-lg border border-slate-200 bg-white outline-none focus:border-[#03a9e7]">
                         <option value="">Choose lead source…</option>
-                        {LEAD_SOURCES.map(s => <option key={s.value} value={s.label}>{s.label}</option>)}
+                        {shownSources.map(s => <option key={s.value} value={s.label}>{s.label}</option>)}
                     </select>
                 </div>
             )}
@@ -273,9 +275,12 @@ export default function CaseImportReview({ initialRows, banks, existing, busy, e
 }
 
 function FieldInput({ field, value, invalid, onChange }: { field: Field; value: string; invalid: boolean; onChange: (v: string) => void }) {
+    const { leadSources } = useOrgSettings()
     const cls = `w-full px-2.5 py-2 text-sm rounded-lg border bg-white outline-none transition-colors ${invalid ? 'border-red-300 ring-2 ring-red-100 focus:border-red-400' : 'border-slate-200 focus:border-[#03a9e7] focus:ring-2 focus:ring-[#03a9e7]/10'
         }`
-    const options = SELECTS[field]
+    const options = field === 'lead_source'
+        ? activeLeadSources(leadSources).map(s => ({ value: s.label, label: s.label }))
+        : SELECTS[field]
     if (options) {
         const known = options.some(o => o.value.toLowerCase() === value.toLowerCase())
         return (

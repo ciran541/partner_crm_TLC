@@ -137,3 +137,58 @@ export async function rateLimitUser(
 
     return checkLimit(rl, `${routeKey}:${userId}`)
 }
+
+// ── Named windows (data-read guards) ────────────────────────────────────────
+// For callers that need the counts back, not just allow/deny: the data-read
+// guard (lib/security/dataReads.ts) flags a user who reads far more than normal
+// before they reach the limit. Instances are cached per name + size + window.
+
+type Window = Parameters<typeof Ratelimit.slidingWindow>[1]
+
+export interface WindowResult {
+    success: boolean
+    limit: number
+    remaining: number
+    reset: number
+}
+
+const windowInstances = new Map<string, Ratelimit>()
+
+/**
+ * One sliding-window check. Returns null when limiting is off (no Upstash) or
+ * Upstash is unreachable: callers must treat null as "allowed", the same
+ * fail-open rule as checkLimit() above.
+ */
+export async function checkWindow(name: string, tokens: number, window: Window, key: string): Promise<WindowResult | null> {
+    const client = getRedis()
+    if (!client) return null
+    const id = `${name}:${tokens}:${window}`
+    let rl = windowInstances.get(id)
+    if (!rl) {
+        rl = new Ratelimit({ redis: client, limiter: Ratelimit.slidingWindow(tokens, window), prefix: `ratelimit:${name}` })
+        windowInstances.set(id, rl)
+    }
+    try {
+        const { success, limit, remaining, reset } = await rl.limit(key)
+        return { success, limit, remaining, reset }
+    } catch (err) {
+        console.error('[rateLimit] limiter unreachable — allowing request unthrottled', err)
+        return null
+    }
+}
+
+/**
+ * True the FIRST time `key` is claimed within `ttlSeconds`, false afterwards
+ * (and false when Redis is off or unreachable). Used to record an event once
+ * per user per day instead of on every request.
+ */
+export async function claimOnce(key: string, ttlSeconds: number): Promise<boolean> {
+    const client = getRedis()
+    if (!client) return false
+    try {
+        return (await client.set(key, 1, { nx: true, ex: ttlSeconds })) === 'OK'
+    } catch (err) {
+        console.error('[rateLimit] claimOnce failed', err)
+        return false
+    }
+}

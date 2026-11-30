@@ -13,6 +13,7 @@ import {
     performance, monthPerformance, monthlyTrend, sourceBreakdown, laterClosingsLabel, cohort, lostReasons, comingDue,
     type DashboardData, type TrendMetric,
 } from '@/lib/insurance/dashboardStats'
+import { useOrgSettings } from '@/lib/settings/useOrgSettings'
 
 /**
  * Dashboard — "how is my business doing?" Analysis only: no case lists (Cases),
@@ -283,7 +284,8 @@ function bar(x: number, yTop: number, w: number, h: number): string {
 // ─── 3. Lead sources ─────────────────────────────────────────────────────────
 
 function Sources({ data, year }: { data: DashboardData; year: number }) {
-    const rows = sourceBreakdown(data, year)
+    const { leadSources } = useOrgSettings()
+    const rows = sourceBreakdown(data, year, leadSources)
     const maxWon = Math.max(1, ...rows.map(r => r.closedCases + r.laterCases))
     const laterLabel = laterClosingsLabel(data, year)
     const notSet = rows.find(r => r.source === 'not_set')

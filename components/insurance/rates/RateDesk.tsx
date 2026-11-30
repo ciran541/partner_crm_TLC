@@ -16,10 +16,11 @@ import RatePackageEditorModal from './RatePackageEditorModal'
 import InsuranceBankDropdown from '@/components/insurance/BankDropdown'
 import { todaySgt } from '@/lib/insurance/promotions'
 import { isExpired } from '@/lib/insurance/rateFilters'
-import { bankChanges, newWarnings, packageErrors, packageLabel, type BankChange, type RateAlias, type RecentSource } from '@/lib/insurance/rateUpdate'
+import { bankChanges, newWarnings, packageErrors, packageLabel, type BankChange, type RateAlias, type RecentSource } from '@/lib/insurance/rateUpdateEdit'
 import type { RateSource } from '@/lib/insurance/rateMaster'
 import type { MortgagePackage, MortgagePackageInput } from '@/lib/types/rates'
 import { askConfirm } from '@/components/shared/ConfirmDialog'
+import { useOrgSettings } from '@/lib/settings/useOrgSettings'
 
 interface Version { id: string; summary: string; source: RateSource | null; changes: BankChange[]; by: string; created_at: string }
 interface BankData { packages: MortgagePackage[]; stamp: string; aliases: (RateAlias & { id: string })[]; note: string; recent: RecentSource[]; versions: Version[]; checkedOk: string[] }
@@ -277,7 +278,7 @@ export default function RateDesk() {
                     )}
                     {/* Kept mounted, so going back from the review keeps every tick and answer. */}
                     <div className={tab === 'update' && (!dirty || reviewing) ? '' : 'hidden'}>
-                        <SmartUpdate key={data.stamp} bank={bank} packages={data.packages} aliases={data.aliases} recent={data.recent} today={today}
+                        <SmartUpdate key={data.stamp} bank={bank} stamp={data.stamp} packages={data.packages} today={today}
                             onApply={(next, source, aliases, notes) => {
                                 setWork(next); setPending({ source, aliases }); setReviewing('update'); setAlert(null)
                                 if (notes.length && !note.trim()) setNote(notes.join('\n'))
@@ -385,6 +386,7 @@ const fmtDay = (d?: string | null) => d ? new Date(`${d}T00:00:00`).toLocaleDate
  * it fails) and banks' own rates such as FHR6, which only an admin can keep current.
  */
 function Benchmarks({ onMessage }: { onMessage: (m: { type: 'success' | 'error'; message: string }) => void }) {
+    const settings = useOrgSettings()
     const [sora, setSora] = useState<SoraRates | null>(null)
     const [banks, setBanks] = useState<BankBenchmark[] | null>(null)
     const [failed, setFailed] = useState(false)
@@ -427,7 +429,7 @@ function Benchmarks({ onMessage }: { onMessage: (m: { type: 'success' | 'error';
         } catch (e) { onMessage({ type: 'error', message: e instanceof Error ? e.message : 'Save failed' }) } finally { setBusy(false) }
     }
 
-    const stale = sora && isSoraStale(sora.value_date)
+    const stale = sora && isSoraStale(sora.value_date, settings.soraStaleAfterDays)
     const tile = 'rounded-xl border border-slate-200 px-4 py-3 min-w-[150px] flex-1'
     return (
         <section className="bg-white rounded-2xl border border-slate-200 p-4">

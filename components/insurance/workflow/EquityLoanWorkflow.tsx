@@ -22,6 +22,7 @@ import { submissionChecklist } from '@/lib/insurance/bankSubmission'
 import { caseDocumentsFromWorkflow } from '@/lib/insurance/caseDocuments'
 import DocumentsToPrepare from './DocumentsToPrepare'
 import ShareDocChecklist from './ShareDocChecklist'
+import { useOrgSettings } from '@/lib/settings/useOrgSettings'
 
 // ─── Property type catalogue ──────────────────────────────────────────────────
 
@@ -59,6 +60,7 @@ interface Props {
 export default function EquityLoanWorkflowPanel({
     data, onChange, clientName, clientEmail, caseId, embedded, saving, saved, hasClientName, onContinue,
 }: Props) {
+    const { submission } = useOrgSettings()   // company's bank-submission setup
     const update = (patch: Partial<EquityLoanWorkflow>) => onChange({ ...data, ...patch })
     const [sendingReport, setSendingReport] = useState(false)
     const [reportSent, setReportSent] = useState(false)
@@ -103,7 +105,7 @@ export default function EquityLoanWorkflowPanel({
     const [estEligDraft, setEstEligDraft] = useState('')
 
     useEffect(() => {
-        fetch('/api/insurance/rates')
+        fetch('/api/insurance/rates/sora')
             .then(r => r.json())
             .then(d => { if (d.sora) setSoraForAmort(d.sora) })
             .catch(() => {})
@@ -217,6 +219,7 @@ export default function EquityLoanWorkflowPanel({
     // ── Submission checklist (once a digital bank is picked) ──
     const submissionActions = submissionChecklist(
         data.selected_package_snapshot?.bank as string | undefined,
+        submission,
     )
     const actionsDone = data.next_actions_done ?? []
     const toggleAction = (a: string) => {

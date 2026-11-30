@@ -13,6 +13,8 @@ import {
 export interface DecouplePresentationData {
     clientName?: string
     advisorName?: string
+    /** Company setting `companyName` (cover, when there's no advisor). */
+    companyName?: string
     propertyLabel: string
     propertyValuation: number
     buyerShare: number          // percentage (e.g. 50)
@@ -168,6 +170,7 @@ export function buildDecouplePresentationHtml(d: DecouplePresentationData): stri
         docTitle: `Decoupling Plan${d.clientName ? ` — ${d.clientName}` : ''}`,
         heading: d.clientName ? `Prepared for ${d.clientName}` : 'Your decoupling summary',
         advisorName: d.advisorName,
+        companyName: d.companyName,
         coverStats,
         bodyHtml: sections.join('\n'),
         disclaimer: 'All figures are estimates for discussion only and are subject to the bank’s formal assessment and approval. Stamp duties follow prevailing IRAS rates — verify with your solicitor before committing.',

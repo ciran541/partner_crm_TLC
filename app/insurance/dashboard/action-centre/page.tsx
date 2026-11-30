@@ -24,6 +24,8 @@ import {
     TrendingUp, Search, Mail, CalendarCheck,
 } from 'lucide-react'
 import { calculateCommission } from '@/lib/property/commission'
+import { useOrgSettings } from '@/lib/settings/useOrgSettings'
+import { currentTerms } from '@/lib/insurance/commission'
 
 /**
  * Action Centre — "what do I need to do now?"
@@ -376,6 +378,7 @@ function ActionCard({ c, today, editing, onEdit, onSaved, onCancel }: {
     c: ActionRow; today: string; editing: boolean
     onEdit: () => void; onSaved: (saved: FollowUpSaved) => void; onCancel: () => void
 }) {
+    const terms = currentTerms(useOrgSettings())
     const date = c.follow_up_date?.slice(0, 10)
     const days = date ? daysBetween(today, date) : null
     const overdue = days != null && days < 0
@@ -405,7 +408,7 @@ function ActionCard({ c, today, editing, onEdit, onSaved, onCancel }: {
                     </p>
                     {nextCycle ? (
                         <p className="text-[11px] font-semibold text-[#03a9e7] mt-1 flex items-center gap-1">
-                            <TrendingUp size={11} /> Potential next-cycle income: {money(calculateCommission(nextCycle).agent)}
+                            <TrendingUp size={11} /> Potential next-cycle income: {money(calculateCommission(nextCycle, terms.rate, terms.share).agent)}
                         </p>
                     ) : null}
                 </div>

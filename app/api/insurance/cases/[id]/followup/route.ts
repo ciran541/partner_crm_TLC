@@ -5,6 +5,7 @@ import { requireInsuranceUser } from '@/lib/auth/requireInsuranceUser'
 import { syncInsuranceFollowUp } from '@/lib/google/syncFollowUpInsurance'
 import { autoRemark } from '@/lib/insurance/followUps'
 import { INACTIVE_STAGE, OPEN_STAGES } from '@/lib/insurance/stages'
+import { loadOrgSettings } from '@/lib/settings/server'
 
 const APP_URL = process.env.NEXT_PUBLIC_APP_URL ?? 'http://localhost:3000'
 
@@ -91,7 +92,8 @@ export async function PATCH(
         return NextResponse.json({ error: 'Set a follow-up date — every case needs one.' }, { status: 400 })
     }
 
-    const remark = noFollowUp ? null : (body.follow_up_remark?.trim() || autoRemark(stage) || null)
+    const remark = noFollowUp ? null
+        : (body.follow_up_remark?.trim() || autoRemark(stage, (await loadOrgSettings(auth.orgId)).settings.followUpRemarks) || null)
 
     const updates: Record<string, unknown> = {
         follow_up_date: date,

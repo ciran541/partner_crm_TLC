@@ -7,6 +7,7 @@ import type { RefiProposalPackage } from '@/lib/insurance/refiProposal'
 import type { SoraRates } from '@/lib/insurance/sora'
 import { buildRefiPresentationHtml } from '@/lib/insurance/refiPresentation'
 import { X, Printer, MessageSquare, Sparkles } from 'lucide-react'
+import { useOrgSettings } from '@/lib/settings/useOrgSettings'
 
 interface Props {
     clientName?: string
@@ -29,12 +30,13 @@ export default function RefiPresentation({
     clientName, advisorName, propertyLabel, currentBank, currentRatePct, totalOutstanding,
     computation, remarks, selectedPackage, sora, onClose, onOpenChatSummary,
 }: Props) {
+    const { companyName } = useOrgSettings()
     const frameRef = useRef<HTMLIFrameElement>(null)
 
     const html = useMemo(() => buildRefiPresentationHtml({
-        clientName, advisorName, propertyLabel, currentBank, currentRatePct,
+        clientName, advisorName, companyName, propertyLabel, currentBank, currentRatePct,
         totalOutstanding, computation, remarks, selectedPackage, sora,
-    }), [clientName, advisorName, propertyLabel, currentBank, currentRatePct, totalOutstanding, computation, remarks, selectedPackage, sora])
+    }), [clientName, advisorName, companyName, propertyLabel, currentBank, currentRatePct, totalOutstanding, computation, remarks, selectedPackage, sora])
 
     useEffect(() => {
         const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }

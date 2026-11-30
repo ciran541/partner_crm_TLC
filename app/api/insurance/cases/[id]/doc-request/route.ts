@@ -4,6 +4,7 @@ import { getServerUser } from '@/lib/auth/getUser'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { canAccessInsurance, isAdmin } from '@/lib/permissions'
 import { sendDocRequest } from '@/lib/email/sendDocRequest'
+import { settingsFor } from '@/lib/settings/server'
 
 // POST /api/insurance/cases/[id]/doc-request
 // Ensures the case has a shareable doc-request token and returns the public URL.
@@ -73,6 +74,7 @@ export async function POST(
                 clientName: row.client_name ?? undefined,
                 agentEmail: user.email ?? undefined,
                 agentName: profile.name ?? agentProfile?.name ?? undefined,
+                companyName: (await settingsFor(profile)).companyName,
                 url,
             })
             emailed = true

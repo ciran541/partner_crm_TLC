@@ -1,4 +1,4 @@
-import { effectiveRate } from '@/lib/insurance/rateRecommend'
+import { effectiveRate } from '@/lib/insurance/ratePricing'
 import { monthlyInstallment } from '@/lib/insurance/loanCalc'
 import { type RateScheduleEntry } from '@/lib/types/rates'
 import type { SoraRates } from '@/lib/insurance/sora'

@@ -1,9 +1,9 @@
 import { Resend } from 'resend'
+import { senderFrom, teamSignoff } from '@/lib/email/sender'
 
 const resend = new Resend(process.env.RESEND_API_KEY)
 
 const FROM_EMAIL = process.env.RESEND_FROM_EMAIL ?? 'noreply@tlcmortgage.sg'
-const FROM = `The Loan Connection <${FROM_EMAIL}>`
 
 interface SendPackageComparisonParams {
     clientEmail: string
@@ -12,6 +12,8 @@ interface SendPackageComparisonParams {
     agentName?: string
     packageCount: number
     pdfBuffer: Buffer
+    /** Company setting `companyName`: sender name + sign-off. Default TLC. */
+    companyName?: string
 }
 
 export async function sendPackageComparison(params: SendPackageComparisonParams): Promise<void> {
@@ -26,7 +28,7 @@ export async function sendPackageComparison(params: SendPackageComparisonParams)
     const cc = agentEmail ? [agentEmail] : undefined
 
     const { data, error } = await resend.emails.send({
-        from: FROM,
+        from: senderFrom(params.companyName, FROM_EMAIL),
         to: clientEmail,
         cc,
         subject: `Your mortgage package comparison from ${agentSignature}`,
@@ -74,7 +76,7 @@ export async function sendPackageComparison(params: SendPackageComparisonParams)
         <!-- Footer -->
         <tr>
           <td style="padding:20px 40px;border-top:1px solid #f1f5f9;">
-            <p style="margin:0;color:#94a3b8;font-size:12px;">The TLC Team &middot; This comparison was prepared by ${agentSignature}.</p>
+            <p style="margin:0;color:#94a3b8;font-size:12px;">${teamSignoff(params.companyName)} &middot; This comparison was prepared by ${agentSignature}.</p>
           </td>
         </tr>
 

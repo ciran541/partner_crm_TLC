@@ -1,7 +1,7 @@
 // Server-only: used by the /api/insurance/cases/import routes, never a client component.
 import ExcelJS from 'exceljs'
 import { findHeaderRow, normaliseHeader } from '@/lib/insurance/columnMatch'
-import { LEAD_SOURCES } from '@/lib/insurance/leadSources'
+import { activeLeadSources, type LeadSourceInfo } from '@/lib/insurance/leadSources'
 
 /**
  * Mass upload — read ANY client list an agent already has (Excel or CSV, any
@@ -193,12 +193,12 @@ const STARTER_NOTES: Record<string, string> = {
     'Year of Purchase': 'e.g. 2019',
     'Subsidy Received': 'e.g. 2000',
     'Case Type': 'Refinancing / Purchase / Decoupling / Equity Loan. Blank = Refinancing',
-    'Lead Source': `${LEAD_SOURCES.map(s => s.label).join(' / ')}. Blank = Not set`,
     'Stage': 'Blank = Inactive (past client, follow-up only). Or Active etc.',
     'Remarks': 'Optional notes',
 }
 
-export async function buildStarterSheet(): Promise<Buffer> {
+/** `leadSources` = the company's list (its shown sources are listed in the Lead Source note). */
+export async function buildStarterSheet(leadSources?: readonly LeadSourceInfo[]): Promise<Buffer> {
     const wb = new ExcelJS.Workbook()
     wb.creator = 'TLC HUB'
     const ws = wb.addWorksheet('Clients', { views: [{ state: 'frozen', ySplit: 1 }] })
@@ -207,6 +207,7 @@ export async function buildStarterSheet(): Promise<Buffer> {
     head.font = { bold: true }
     head.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE0F2FE' } }
     // Examples live in header notes, not an example row (which would get imported if left in).
-    STARTER_HEADERS.forEach((h, i) => { head.getCell(i + 1).note = STARTER_NOTES[h] })
+    const notes: Record<string, string> = { ...STARTER_NOTES, 'Lead Source': `${activeLeadSources(leadSources).map(s => s.label).join(' / ')}. Blank = Not set` }
+    STARTER_HEADERS.forEach((h, i) => { head.getCell(i + 1).note = notes[h] })
     return Buffer.from(await wb.xlsx.writeBuffer())
 }

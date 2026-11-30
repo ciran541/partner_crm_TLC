@@ -1,5 +1,5 @@
 import { computeAmortization } from '@/lib/insurance/amortCalc'
-import { calculateCommission } from '@/lib/property/commission'
+import { calculateCommission, COMMISSION_RATE, AGENT_SHARE } from '@/lib/property/commission'
 import type { RateScheduleEntry } from '@/lib/types/rates'
 import type { SoraRates } from '@/lib/insurance/sora'
 import type { Case, CaseType, ClosedLoanKind, ClosedWonLoan } from '@/lib/types'
@@ -99,13 +99,17 @@ export interface ClosedWonTotals {
 
 /**
  * Roll up the closed loans into the commission earned this cycle and the
- * projected commission at the next refinance (post-lock-in outstanding × 0.15%).
+ * projected commission at the next refinance (post-lock-in outstanding × rate).
+ * `terms` = this closing's terms (the case's own once stamped, else the company's
+ * current ones); `nextTerms` = the company's current terms for the future cycle.
  */
 export function closedWonTotals(
     loans: ClosedWonLoan[],
     schedule: RateScheduleEntry[],
     lockinYears: number,
     sora: SoraRates | null,
+    terms: { rate: number; share: number } = { rate: COMMISSION_RATE, share: AGENT_SHARE },
+    nextTerms: { rate: number; share: number } = terms,
 ): ClosedWonTotals {
     const valid = loans.filter(l => l.amount > 0 && l.tenure > 0)
     const originalLoanTotal = valid.reduce((s, l) => s + l.amount, 0)
@@ -124,8 +128,8 @@ export function closedWonTotals(
     return {
         originalLoanTotal,
         combinedOutstanding,
-        thisCommission: calculateCommission(originalLoanTotal),
-        nextCommission: combinedOutstanding != null ? calculateCommission(combinedOutstanding) : null,
+        thisCommission: calculateCommission(originalLoanTotal, terms.rate, terms.share),
+        nextCommission: combinedOutstanding != null ? calculateCommission(combinedOutstanding, nextTerms.rate, nextTerms.share) : null,
     }
 }
 

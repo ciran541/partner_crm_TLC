@@ -9,6 +9,8 @@ import RecordPayoutModal from '@/components/insurance/earnings/RecordPayoutModal
 import { commissionWithFee } from '@/lib/insurance/commission'
 import type { CaseListRow } from '@/lib/insurance/usePagedCases'
 import type { AgentCommissionRow } from '@/lib/insurance/commission'
+import { useOrgSettings } from '@/lib/settings/useOrgSettings'
+import { caseTerms, currentTerms } from '@/lib/insurance/commission'
 
 export default function AdminInsuranceEarningsPage() {
     return (
@@ -19,6 +21,7 @@ export default function AdminInsuranceEarningsPage() {
 }
 
 function Content() {
+    const terms = currentTerms(useOrgSettings())
     const router = useRouter()
     const searchParams = useSearchParams()
     const agentParam = searchParams.get('agent')
@@ -72,7 +75,7 @@ function Content() {
                     <RecordPayoutModal
                         caseId={payoutCase.id}
                         clientName={payoutCase.client_name || 'Case'}
-                        owed={commissionWithFee(payoutCase.loan_value ?? 0, payoutCase.correction_fee).agent}
+                        owed={commissionWithFee(payoutCase.loan_value ?? 0, payoutCase.correction_fee, caseTerms(payoutCase, terms)).agent}
                         onClose={() => setPayoutCase(null)}
                         onSaved={afterPayout}
                     />

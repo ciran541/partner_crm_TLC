@@ -15,6 +15,7 @@ import {
 import { OPEN_STAGES, stageLabel } from '@/lib/insurance/stages'
 import { leadSourceLabel } from '@/lib/insurance/leadSources'
 import { todaySgt } from '@/lib/insurance/promotions'
+import { useOrgSettings } from '@/lib/settings/useOrgSettings'
 
 /**
  * TLC Dashboard — how the business is doing (Premium). Same rules and controls as
@@ -30,6 +31,7 @@ export default function FinancePage() {
 }
 
 function Content() {
+    const { leadSources } = useOrgSettings()
     const router = useRouter()
     const agent = useSearchParams().get('agent')
     const currentMonth = todaySgt().slice(0, 7)
@@ -77,7 +79,7 @@ function Content() {
                     {!agent && <Agents d={d} scope={scope} period={period} />}
                     <Panel title={`Where business comes from · ${period}`} subtitle="Closed cases, ranked by TLC revenue."
                         action={<Tabs value={by} onChange={setBy} tabs={[{ key: 'bank', label: 'Bank' }, { key: 'source', label: 'Lead source' }, { key: 'type', label: 'Case type' }]} />}>
-                        <Ranked rows={breakdown(d.closed, by, scope)} label={k => (by === 'source' ? leadSourceLabel(k) : k)} />
+                        <Ranked rows={breakdown(d.closed, by, scope)} label={k => (by === 'source' ? leadSourceLabel(k, leadSources) : k)} />
                     </Panel>
                     <div className="grid lg:grid-cols-2 gap-5 items-start">
                         <Pipeline d={d} />

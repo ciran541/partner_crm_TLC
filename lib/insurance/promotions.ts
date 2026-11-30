@@ -148,6 +148,14 @@ export function matchesBank(promo: BankPromotion, bank?: string): boolean {
     return normalizeBank(promo.bank) === normalizeBank(bank)
 }
 
+/** Strip the admin-only fields before a promotion leaves the server for a
+ *  non-admin. `source_text` is the bank's original partner-only message (WhatsApp
+ *  / email) and `notes` is the admin's own; agent screens use neither, and a
+ *  bank's raw blast must not be readable in any agent's network tab. */
+export function forAgent(promo: BankPromotion): BankPromotion {
+    return { ...promo, source_text: null, notes: null }
+}
+
 /** Is this promotion allowed in front of the given audience? `client` viewers
  *  see only client-facing rows; agents see everything they're entitled to. */
 export function visibleTo(promo: BankPromotion, viewer: 'client' | 'agent'): boolean {

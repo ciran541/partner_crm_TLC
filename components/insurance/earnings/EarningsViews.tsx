@@ -17,6 +17,8 @@ import MonthPicker, { compact } from '@/components/insurance/shared/MonthPicker'
 import StatementButton from '@/components/insurance/earnings/StatementButton'
 import { todaySgt } from '@/lib/insurance/promotions'
 import { loUploadedAt } from '@/lib/insurance/closedWon'
+import { useOrgSettings } from '@/lib/settings/useOrgSettings'
+import { caseTerms, currentTerms } from '@/lib/insurance/commission'
 
 /** $1,620 or $1,147.50 — never "$1,147.5". */
 const money = (n: number) => {
@@ -115,6 +117,7 @@ export function AgentEarningsView({ agentId, title, subtitle, isAdmin, onRecordP
     onRowOpen: (id: string) => void
     onBack?: () => void
 }) {
+    const terms = currentTerms(useOrgSettings())
     const [tab, setTab] = useState<Tab>('all')
     // When the case CLOSED (SGT), picked with the shared MonthPicker (same as
     // Cases → Closed Won): 'YYYY-MM' | 'YYYY' | 'all'. Opens on this year; the
@@ -266,7 +269,7 @@ export function AgentEarningsView({ agentId, title, subtitle, isAdmin, onRecordP
                                     // the row and the totals above it can never be
                                     // derived from two different rules.
                                     const loan = c.loan_value ?? 0
-                                    const comm = commissionWithFee(loan, c.correction_fee)
+                                    const comm = commissionWithFee(loan, c.correction_fee, caseTerms(c, terms))
                                     const bucket = (c.bucket ?? 'open') as CommissionBucket
                                     const paidSoFar = Number(c.commission_paid_total ?? 0)
                                     const partial = bucket === 'closed_unpaid' && paidSoFar > 0
@@ -338,9 +341,10 @@ function dmy(iso: string): string {
  *   • TLC payout on DD/MM/YYYY           (or "Awaiting TLC payout")
  */
 function EarningsLog({ c }: { c: CaseListRow }) {
+    const terms = currentTerms(useOrgSettings())
     const lo = loUploadedAt(c.closed_won_data?.lo_documents)
     const payouts = c.payouts ?? []
-    const owed = commissionWithFee(c.loan_value ?? 0, c.correction_fee).agent
+    const owed = commissionWithFee(c.loan_value ?? 0, c.correction_fee, caseTerms(c, terms)).agent
     const remaining = Math.round((owed - Number(c.commission_paid_total ?? 0)) * 100) / 100
     return (
         <>

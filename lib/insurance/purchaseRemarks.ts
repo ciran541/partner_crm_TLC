@@ -9,7 +9,7 @@
  */
 
 import type { PurchasePropertyType, Residency, OutstandingLoans } from '@/lib/insurance/purchaseCalc'
-import { submissionChecklist } from '@/lib/insurance/bankSubmission'
+import { submissionChecklist, type SubmissionSettings } from '@/lib/insurance/bankSubmission'
 
 export interface RemarkContext {
     propertyType?: PurchasePropertyType
@@ -131,11 +131,11 @@ export function buildRemarks(ctx: RemarkContext): PurchaseRemarks {
 
 export function nextActions(
     type?: PurchasePropertyType,
-    opts?: { selectedBank?: string },
+    opts?: { selectedBank?: string; submission?: SubmissionSettings },
 ): string[] {
     // Once a digital bank has been picked, the submission checklist replaces the
     // generic per-property advisory steps.
-    const submission = submissionChecklist(opts?.selectedBank)
+    const submission = submissionChecklist(opts?.selectedBank, opts?.submission)
     if (submission) return submission
 
     switch (type) {

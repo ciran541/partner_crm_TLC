@@ -1,9 +1,9 @@
 import { NextResponse } from 'next/server'
 import { requireAdminUser } from '@/lib/auth/requireAdmin'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { loadBank, publishBank, rateErrorResponse, type RateSource } from '@/lib/insurance/rateMaster'
+import { loadBank, publishBank, rateErrorResponse } from '@/lib/insurance/rateMaster'
 import { invalidatePackagesCache } from '@/lib/insurance/ratesCache'
-import type { BankChange, RecentSource } from '@/lib/insurance/rateUpdate'
+import { recentSources } from '@/lib/insurance/rateMatchServer'
 
 // GET ?bank=  the bank's master, saved answers, note and recent history.
 export async function GET(request: Request) {
@@ -34,16 +34,10 @@ export async function GET(request: Request) {
         const people = userIds.length ? await db.from('profiles').select('id, name, full_name').in('id', userIds) : { data: [] }
         const nameOf = new Map((people.data ?? []).map(p => [p.id, p.full_name || p.name || 'Admin']))
 
-        // Newest first, so the first entry per package is the latest.
-        const recent = new Map<string, RecentSource>()
-        for (const v of rows) {
-            const banker = (v.source as RateSource | null)?.banker
-            for (const c of v.changes as BankChange[]) {
-                if (!recent.has(c.package_id)) recent.set(c.package_id, { package_id: c.package_id, banker: banker ?? '', on: v.created_at.slice(0, 10) })
-            }
-        }
+        // Newest first, so the first entry per package is the latest (shared with the server-side matching).
+        const recent = recentSources(rows)
         return NextResponse.json({
-            ...master, aliases: aliases.data, note: note.data?.note ?? '', recent: [...recent.values()], checkedOk: checks.error ? [] : (checks.data ?? []).map(c => c.key),
+            ...master, aliases: aliases.data, note: note.data?.note ?? '', recent, checkedOk: checks.error ? [] : (checks.data ?? []).map(c => c.key),
             versions: rows.map(v => ({ ...v, by: nameOf.get(v.created_by) ?? 'Admin' })),
         })
     } catch (e) { return rateErrorResponse(e) }

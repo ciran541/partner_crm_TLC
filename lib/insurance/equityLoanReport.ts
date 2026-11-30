@@ -68,6 +68,8 @@ export function computeEquitySummary(wf: EquityLoanWorkflow): EquitySummary {
 export interface EquityPresentationData {
     clientName?: string
     advisorName?: string
+    /** Company setting `companyName` (cover, when there's no advisor). */
+    companyName?: string
     workflow: EquityLoanWorkflow
     sora?: SoraRates | null
     autoPrint?: boolean
@@ -164,6 +166,7 @@ export function buildEquityLoanPresentationHtml(d: EquityPresentationData): stri
         docTitle: `Equity Loan Plan${d.clientName ? ` — ${d.clientName}` : ''}`,
         heading: d.clientName ? `Prepared for ${d.clientName}` : 'Your equity loan summary',
         advisorName: d.advisorName,
+        companyName: d.companyName,
         coverStats,
         bodyHtml: sections.join('\n'),
         disclaimer: 'All figures are estimates for discussion only and are subject to the bank’s formal assessment and approval. Equity loan headroom depends on the latest bank valuation and prevailing LTV limits.',

@@ -1,20 +1,21 @@
 'use client'
 
 import { PackageBadges, PackageDetailNotes } from '@/components/insurance/rates/PackageNotices'
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import type { MortgagePackage } from '@/lib/types/rates'
 import type { SoraRates } from '@/lib/insurance/sora'
-import { recommendPackages, type RecommendedPackage } from '@/lib/insurance/rateRecommend'
-import { workflowPropType, packageStyle, stripBankPrefix, shortLoan, groupByRateTypeColumn, RATE_TYPE_OPTIONS, FEATURE_OPTIONS } from '@/lib/insurance/rateFilters'
+import type { RecommendedPackage } from '@/lib/insurance/rateRecommend'
+import { packageStyle, stripBankPrefix, shortLoan, groupByRateTypeColumn, matchesRateType, matchesFeature, RATE_TYPE_OPTIONS, FEATURE_OPTIONS } from '@/lib/insurance/rateFilters'
 import { formatRateSchedule, isSoraStale, soraAgeDays } from '@/lib/insurance/rateSchedule'
-import { matchPromotions, type MatchedPromotion } from '@/lib/insurance/promotions'
-import type { BankPromotion } from '@/lib/types/promotions'
+import type { MatchedPromotion } from '@/lib/insurance/promotions'
+import { useRecommendations } from '@/lib/insurance/useRecommendations'
 import type { CaseType } from '@/lib/types/insurance'
 import PromoBadge from '@/components/insurance/promotions/PromoBadge'
 import PromoDetail from '@/components/insurance/promotions/PromoDetail'
 import Spinner from '@/components/shared/Spinner'
 import RateCompareModal from '@/components/insurance/rates/RateCompareModal'
 import { Sparkles, Check, AlertTriangle, ChevronDown, Lock, LockOpen, TrendingDown, SlidersHorizontal, RefreshCcw, Columns2, CheckSquare, Square, Crown } from 'lucide-react'
+import { useOrgSettings } from '@/lib/settings/useOrgSettings'
 
 /** Flexi / Traditional badge — matches the Rates page. */
 function StyleBadge({ style }: { style: 'flexi' | 'traditional' | null }) {
@@ -62,11 +63,7 @@ const fmt = (n: number) => `$${Math.round(n).toLocaleString()}`
 export default function RefiPackages({
     loan, tenureYears, propertyType, includeBuc, currentRatePct, clawbackAmount, priorityBanks, currentBank, selectedId, caseId, clientEmail, clientName, caseType = 'Refinancing', onSelect,
 }: Props) {
-    const [packages, setPackages] = useState<MortgagePackage[]>([])
-    const [sora, setSora] = useState<SoraRates | null>(null)
-    const [promotions, setPromotions] = useState<BankPromotion[]>([])
-    const [loading, setLoading] = useState(true)
-    const [error, setError] = useState<string | null>(null)
+    const settings = useOrgSettings()
     const [openDetails, setOpenDetails] = useState<Record<string, boolean>>({})
     const toggleDetails = (id: string) => setOpenDetails(prev => ({ ...prev, [id]: !prev[id] }))
     // Each column shows only the top few by default; expand per-column to see the rest.
@@ -93,54 +90,33 @@ export default function RefiPackages({
         const n = new Set(set); n.has(key) ? n.delete(key) : n.add(key); setter(n)
     }
 
-    useEffect(() => {
-        let active = true
-        ;(async () => {
-            setLoading(true)
-            try {
-                const res = await fetch('/api/insurance/rates')
-                const json = await res.json()
-                if (!active) return
-                if (!res.ok) throw new Error(json.error || 'Failed to load packages')
-                setPackages(json.data ?? [])
-                setSora(json.sora ?? null)
-                setPromotions(json.promotions ?? [])
-            } catch (e) {
-                if (active) setError(e instanceof Error ? e.message : 'Failed to load packages')
-            } finally {
-                if (active) setLoading(false)
-            }
-        })()
-        return () => { active = false }
-    }, [])
-
-    const ranked = useMemo(() => recommendPackages(packages, sora, {
-        outstandingLoan: loan,
-        remainingTenureYears: tenureYears,
+    // Ranked on the server (POST /api/insurance/rates/recommend): HUB's ranking
+    // rules and the full package table stay there. The pills below only narrow
+    // the ranked list, so they stay instant.
+    const { data, loading, updating, error, refreshFailed } = useRecommendations<RecommendedPackage>({
+        kind: 'refi',
+        loan,
+        tenureYears,
+        propertyType,
+        includeBuc,
         currentRatePct,
         clawbackAmount,
-        propType: workflowPropType(propertyType, !!includeBuc),
         priorityBanks,
         currentBank,
-        preference: 'either',          // BUC boundary only; the rate-type pills drive fixed/floating
-        rateTypes,
-        features,
-        includeBuc,
-    }), [packages, sora, loan, tenureYears, currentRatePct, clawbackAmount, propertyType, includeBuc, priorityBanks, currentBank, rateTypes, features])
+        caseType,
+    })
+    const sora = data?.sora ?? null
+
+    const ranked = useMemo(
+        () => (data?.items ?? []).filter(r => matchesRateType(r.pkg, rateTypes) && matchesFeature(r.pkg, features)),
+        [data, rateTypes, features],
+    )
 
     // Promotions that apply to THIS case, keyed by bank. The tier is resolved
-    // against this loan, so a card shows the client's actual figure ("$1,200")
-    // rather than the promotion's whole range — and a bank whose promo excludes
-    // this loan size gets nothing, which is the point of matching here.
-    const promosByBank = useMemo(() => {
-        const map = new Map<string, MatchedPromotion[]>()
-        if (!promotions.length) return map
-        for (const bank of new Set(packages.map(p => p.bank))) {
-            const matched = matchPromotions(promotions, { bank, caseType, loanAmount: loan })
-            if (matched.length) map.set(bank, matched)
-        }
-        return map
-    }, [promotions, packages, caseType, loan])
+    // against this loan on the server, so a card shows the client's actual
+    // figure ("$1,200") rather than the promotion's whole range — and a bank
+    // whose promo excludes this loan size gets nothing.
+    const promosByBank = data?.promos ?? {}
 
     if (loading) return (
         <div className="rounded-xl border border-slate-200 bg-white p-6 flex items-center justify-center">
@@ -161,7 +137,7 @@ export default function RefiPackages({
         .filter((p): p is MortgagePackage => !!p)
 
     const card = (rec: RecommendedPackage, best: boolean) => {
-        const promos = promosByBank.get(rec.pkg.bank) ?? []
+        const promos = promosByBank[rec.pkg.bank] ?? []
         const isSelected = rec.pkg.id === selectedId
         const inCompare = compareIds.includes(rec.pkg.id)
         const compareDisabled = !inCompare && compareIds.length >= MAX_COMPARE
@@ -257,10 +233,17 @@ export default function RefiPackages({
                     No live SORA yet — floating rates can&apos;t be priced. Ask an admin to hit &ldquo;Refresh SORA&rdquo; on the Rates page. Fixed packages still compute.
                 </div>
             )}
-            {sora && isSoraStale(sora.value_date) && (
+            {sora && isSoraStale(sora.value_date, settings.soraStaleAfterDays) && (
                 <div className="mx-4 mt-3 rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-[12px] text-amber-800 flex items-start gap-1.5">
                     <AlertTriangle size={13} className="mt-0.5 shrink-0" />
                     Stored SORA is {soraAgeDays(sora.value_date)} days old — the daily refresh may be failing, so floating rates below use a stale benchmark. Ask an admin to hit &ldquo;Refresh SORA&rdquo; on the Rates page.
+                </div>
+            )}
+
+            {refreshFailed && (
+                <div className="mx-4 mt-3 rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-[12px] text-amber-800 flex items-start gap-1.5">
+                    <AlertTriangle size={13} className="mt-0.5 shrink-0" />
+                    Couldn&apos;t update the packages for the latest figures. The list below is from before your last change, so check your connection before using it.
                 </div>
             )}
 
@@ -298,7 +281,7 @@ export default function RefiPackages({
                 </div>
             ) : (
                 /* Grouped into rate-type columns, side-by-side like the Rates browse tab. */
-                <div className="overflow-x-auto p-3">
+                <div className={`overflow-x-auto p-3 transition-opacity ${updating ? 'opacity-60' : ''}`} aria-busy={updating}>
                     <div className="flex gap-3 items-start" style={{ minWidth: `${columns.length * 264 + Math.max(0, columns.length - 1) * 12}px` }}>
                         {columns.map(({ col, items }) => {
                             const colExpanded = expandedCols.has(col.key)

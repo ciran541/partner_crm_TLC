@@ -24,6 +24,7 @@ import FollowUpUpdateForm, { type FollowUpSaved } from '@/components/insurance/f
 import BankerMultiSelect from '@/components/insurance/BankerMultiSelect'
 import IpaDoneBadge from '@/components/insurance/cases/IpaDoneBadge'
 import type { PipelineStage, ReferredBanker } from '@/lib/types'
+import { useOrgSettings } from '@/lib/settings/useOrgSettings'
 
 /**
  * Track — the open pipeline as a board (Cases → Track, the default tab).
@@ -50,7 +51,6 @@ import type { PipelineStage, ReferredBanker } from '@/lib/types'
  * With a mouse the whole card drags after 6px.
  */
 
-const REVENUE_RATE = 0.0015
 const PAGE = 30
 
 interface Col { stage: PipelineStage; head: string; body: string; accent: string }
@@ -249,6 +249,7 @@ function AdminColumn({ filter, search, agent, ...view }: ColumnView & { filter: 
 }
 
 function Column({ col, q, readOnly, hrefFor, today, draggingId, onMove, filtered }: ColumnView & { q: ColumnQuery }) {
+    const { commissionRate } = useOrgSettings()
     const { setNodeRef, isOver } = useDroppable({ id: col.stage })
 
     return (
@@ -260,7 +261,7 @@ function Column({ col, q, readOnly, hrefFor, today, draggingId, onMove, filtered
                     <h3 className="text-sm font-bold" style={{ color: col.accent }}>{stageLabel(col.stage)}</h3>
                     <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-white/70" style={{ color: col.accent }}>{q.ready ? q.total : '–'}</span>
                 </div>
-                <p className="text-lg font-extrabold text-[#052d4a] leading-tight mt-0.5">{!q.ready ? '–' : q.loanVolume > 0 ? formatCurrency(q.loanVolume * REVENUE_RATE) : '$0'}</p>
+                <p className="text-lg font-extrabold text-[#052d4a] leading-tight mt-0.5">{!q.ready ? '–' : q.loanVolume > 0 ? formatCurrency(q.loanVolume * commissionRate) : '$0'}</p>
                 <p className="text-[10px] text-slate-500">potential revenue</p>
             </header>
 
