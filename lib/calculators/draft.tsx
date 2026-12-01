@@ -34,6 +34,7 @@ import {
     type Dispatch, type ReactNode, type SetStateAction,
 } from 'react'
 import { RotateCcw } from 'lucide-react'
+import { askConfirm } from '@/components/shared/ConfirmDialog'
 import { supabase } from '@/lib/supabase/client'
 
 const PREFIX = 'hub:calc-draft'
@@ -131,8 +132,14 @@ export function CalculatorResetButton({ className = '' }: { className?: string }
     return (
         <button
             type="button"
-            onClick={() => {
-                if (window.confirm('Reset this calculator? Everything you entered will be cleared.')) ctx.reset()
+            onClick={async () => {
+                const ok = await askConfirm({
+                    title: 'Reset this calculator?',
+                    message: 'Everything you entered will be cleared.',
+                    confirmLabel: 'Reset',
+                    tone: 'warn',
+                })
+                if (ok) ctx.reset()
             }}
             className={`inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 border border-slate-200 bg-white hover:bg-slate-50 hover:text-slate-700 px-3 py-1.5 rounded-lg transition-colors shrink-0 ${className}`}
         >

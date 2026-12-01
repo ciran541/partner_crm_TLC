@@ -155,9 +155,9 @@ function buildResult(
 // ── Component ─────────────────────────────────────────────────────────────────
 
 function AmortizationCalculator() {
-    const [loanAmount, setLoanAmount] = useCalcDraft('loanAmount', '300,000')
+    const [loanAmount, setLoanAmount] = useCalcDraft('loanAmount', '')
     const [packages, setPackages] = useCalcDraft<PackageConfig[]>('packages', [
-        { id: 'pkg-1', name: 'Package A', tenure: '25', lockIn: '', schedule: newSchedule() },
+        { id: 'pkg-1', name: 'Package A', tenure: '', lockIn: '', schedule: newSchedule() },
     ])
     const [activeId, setActiveId] = useCalcDraft('activeId', 'pkg-1')
     // Which of the active package's two tenures the summary cards and the
@@ -352,7 +352,7 @@ function AmortizationCalculator() {
                             <span className={`w-2 h-2 rounded-full shrink-0 ${isActive ? 'bg-white/70' : a.dot}`} />
                             <span>{p.name || `Package ${letterFor(i)}`}</span>
                             <span className={`text-[11px] font-medium ${isActive ? 'text-white/60' : 'text-slate-400'}`}>
-                                {mine.map(v => `${v.ten}y`).join(' / ')}
+                                {mine.filter(v => v.ten > 0).map(v => `${v.ten}y`).join(' / ')}
                                 {r.lockIn > 0 ? ` · ${r.lockIn}y lock` : ''}
                             </span>
                             {packages.length > 1 && (
@@ -444,7 +444,8 @@ function AmortizationCalculator() {
                                     onChange={e => patchPackage(active.id, { tenure: e.target.value })}
                                     onBlur={e => {
                                         const v = parseInt(e.target.value)
-                                        if (isNaN(v) || v < 5) patchPackage(active.id, { tenure: '5' })
+                                        if (isNaN(v)) return
+                                        if (v < 5) patchPackage(active.id, { tenure: '5' })
                                         else if (v > 35) patchPackage(active.id, { tenure: '35' })
                                     }}
                                     className={`${inp} w-full`}

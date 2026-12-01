@@ -191,8 +191,8 @@ function IncomeTable({
 // ── Page ──────────────────────────────────────────────────────────────────────
 
 function ReverseAffordabilityCalculator() {
-    const [loanAmount, setLoanAmount] = useCalcDraft('loanAmount', '900,000')
-    const [tenure, setTenure]         = useCalcDraft('tenure', '30')
+    const [loanAmount, setLoanAmount] = useCalcDraft('loanAmount', '')
+    const [tenure, setTenure]         = useCalcDraft('tenure', '')
     const [liability, setLiability]   = useCalcDraft('liability', '')
 
     const loan   = parseFloat(loanAmount.replace(/,/g, '')) || 0
@@ -286,7 +286,7 @@ function ReverseAffordabilityCalculator() {
                                 onChange={e => setTenure(e.target.value)}
                                 onBlur={e => {
                                     const v = parseInt(e.target.value)
-                                    if (isNaN(v) || v < 5) setTenure('5')
+                                    if (!isNaN(v) && v < 5) setTenure('5')
                                     else if (v > 35) setTenure('35')
                                 }}
                                 className={inp}
@@ -298,6 +298,12 @@ function ReverseAffordabilityCalculator() {
                     </div>
                 </div>
             </div>
+
+            {!result && (
+                <div className="card p-5 text-center">
+                    <p className="text-xs text-slate-400">Enter a loan amount and tenure to see the income needed.</p>
+                </div>
+            )}
 
             {/* ── Output tables ── */}
             {result && (

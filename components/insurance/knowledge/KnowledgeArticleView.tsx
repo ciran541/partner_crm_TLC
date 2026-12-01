@@ -1,7 +1,18 @@
 import { KnowledgeArticle } from '@/lib/types/knowledge'
 import { officialName } from '@/lib/insurance/officialName'
 
-/** Where an article's answer came from and who checked it. */
+/** "28 Nov 2026" from a stored YYYY-MM-DD (read as a date, so no timezone shift). */
+function checkedDate(d: string): string {
+    const [y, m, day] = d.split('-').map(Number)
+    if (!y || !m || !day) return d
+    return new Date(Date.UTC(y, m - 1, day)).toLocaleDateString('en-SG', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
+}
+
+/**
+ * Where an article's answer came from and when TLC checked it. Agents see
+ * "Checked by TLC", not the admin's name: the answer is the company's, and
+ * the name stays on the admin screens (editor, review list).
+ */
 export function ArticleSource({ article: a }: { article: Pick<KnowledgeArticle, 'source' | 'checked_by' | 'checked_on'> }) {
     if (!a.source && !a.checked_on) return null
     const link = a.source && URL.canParse(a.source) && /^https?:/.test(a.source) ? a.source : null
@@ -13,7 +24,7 @@ export function ArticleSource({ article: a }: { article: Pick<KnowledgeArticle, 
                 ? <a href={link} target="_blank" rel="noopener noreferrer" className="text-[#0369a1] underline">{new URL(link).hostname.replace(/^www\./, '')}</a>
                 : a.source}</>}
             {a.source && a.checked_on && ' · '}
-            {a.checked_on && <>Checked {a.checked_on}{a.checked_by ? ` by ${a.checked_by}` : ''}</>}
+            {a.checked_on && <>Checked by TLC on {checkedDate(a.checked_on)}</>}
         </p>
     )
 }

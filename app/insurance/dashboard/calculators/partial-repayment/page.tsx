@@ -31,11 +31,11 @@ const DEFAULT_SCHEDULE: RateScheduleEntry[] = [
 interface PrepayInput { afterMonth: string; amount: string }
 
 function PartialRepaymentCalculator() {
-    const [loanAmount, setLoanAmount] = useCalcDraft('loanAmount', '1,000,000')
-    const [tenure, setTenure] = useCalcDraft('tenure', '30')
+    const [loanAmount, setLoanAmount] = useCalcDraft('loanAmount', '')
+    const [tenure, setTenure] = useCalcDraft('tenure', '')
     const [lockInInput, setLockInInput] = useCalcDraft('lockInInput', '')
     const [schedule, setSchedule] = useCalcDraft<RateScheduleEntry[]>('schedule', DEFAULT_SCHEDULE)
-    const [prepayments, setPrepayments] = useCalcDraft<PrepayInput[]>('prepayments', [{ afterMonth: '12', amount: '' }])
+    const [prepayments, setPrepayments] = useCalcDraft<PrepayInput[]>('prepayments', [{ afterMonth: '', amount: '' }])
     const [sora, setSora] = useState<SoraRates | null>(null)
 
     useEffect(() => {
@@ -202,7 +202,7 @@ function PartialRepaymentCalculator() {
                                         onChange={e => setTenure(e.target.value)}
                                         onBlur={e => {
                                             const v = parseInt(e.target.value)
-                                            if (isNaN(v) || v < 5) setTenure('5')
+                                            if (!isNaN(v) && v < 5) setTenure('5')
                                             else if (v > 35) setTenure('35')
                                         }}
                                         className={`${inp} w-full`}

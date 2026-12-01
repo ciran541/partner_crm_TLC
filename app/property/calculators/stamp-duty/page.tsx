@@ -122,7 +122,7 @@ function StatusBtns({ value, onChange }: { value: Status; onChange: (v: Status) 
 // ── Page ───────────────────────────────────────────────────────────────────────
 
 function StampDutyCalculator() {
-    const [propertyValue, setPropertyValue] = useCalcDraft('propertyValue', '1,000,000')
+    const [propertyValue, setPropertyValue] = useCalcDraft('propertyValue', '')
     const [purchaseType, setPurchaseType] = useCalcDraft<PurchaseType>('purchaseType', 'single')
     const [yourStatus, setYourStatus]     = useCalcDraft<Status>('yourStatus', 'sc')
     const [partnerStatus, setPartnerStatus] = useCalcDraft<Status>('partnerStatus', 'sc')

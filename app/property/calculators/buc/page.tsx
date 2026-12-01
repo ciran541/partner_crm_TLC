@@ -111,10 +111,10 @@ function moneyChange(setter: (v: string) => void) {
 // ── Page ───────────────────────────────────────────────────────────────────────
 
 function BUCCalculator() {
-    const [purchasePrice, setPurchasePrice] = useCalcDraft('purchasePrice', '1,000,000')
-    const [loanAmount,    setLoanAmount]    = useCalcDraft('loanAmount', '750,000')
+    const [purchasePrice, setPurchasePrice] = useCalcDraft('purchasePrice', '')
+    const [loanAmount,    setLoanAmount]    = useCalcDraft('loanAmount', '')
     const [cpfAmount,     setCpfAmount]     = useCalcDraft('cpfAmount', '')
-    const [tenure,        setTenure]        = useCalcDraft('tenure', '30')
+    const [tenure,        setTenure]        = useCalcDraft('tenure', '')
     const [rateRef,       setRateRef]       = useCalcDraft<'3M SORA' | '1M SORA' | 'Custom'>('rateRef', '3M SORA')
     const [spread,        setSpread]        = useCalcDraft('spread', '0.20')
     const [customRate,    setCustomRate]    = useCalcDraft('customRate', '')
@@ -290,7 +290,7 @@ function BUCCalculator() {
                                     onChange={e => setTenure(e.target.value)}
                                     onBlur={e => {
                                         const v = parseInt(e.target.value)
-                                        if (isNaN(v) || v < 5) setTenure('5')
+                                        if (!isNaN(v) && v < 5) setTenure('5')
                                         else if (v > 35) setTenure('35')
                                     }}
                                     className={inp}

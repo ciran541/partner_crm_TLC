@@ -17,6 +17,7 @@ Rules:
 - Write figures exactly as the page prints them. Don't add them up or convert them (for example, keep "First $180,000" and "Next $640,000" rather than writing "$1m").
 - Only rules in force today. When the page shows old and current rates side by side, use only the current ones and say the date they apply from.
 - Each note answers one question an adviser or their client would ask, in 1 to 4 short sentences or bullets, at most 80 words.
+- State the facts directly. Don't name the agency as the speaker ("IRAS says", "HDB gives", "according to MAS"): the source is shown under every answer.
 - Cover what matters for home loans and property purchases. Skip how to file or pay, forms, penalties for late filing and contact details.
 - Write 3 to 8 notes. Fewer is fine when the page has little that matters.
 - For each note give 2 to 4 other short ways an adviser might ask it (2 to 6 words each).
