@@ -1,57 +1,23 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { MortgagePackage, MortgagePackageInput, RateScheduleEntry, RateCategory } from '@/lib/types/rates'
-import { formatRateEntry, isSoraStale, soraAgeDays } from '@/lib/insurance/rateSchedule'
-import { effectiveRate } from '@/lib/insurance/ratePricing'
-import { fixedRateYears, priorityMin, isOpenTo, applyLoanSizeFilter, matchesPropType, matchesRateType, matchesFeature, stripBankPrefix, packageStyle, shortLoan, RATE_TYPE_OPTIONS, FEATURE_OPTIONS, PRIORITY_BANK_OPTIONS, type PropTypeFilter } from '@/lib/insurance/rateFilters'
+import { MortgagePackage, MortgagePackageInput } from '@/lib/types/rates'
+import { isSoraStale, soraAgeDays } from '@/lib/insurance/rateSchedule'
+import { headlineRate, groupLadders } from '@/lib/insurance/packageDisplay'
+import { fixedRateYears, priorityMin, isOpenTo, applyLoanSizeFilter, matchesPropType, matchesRateType, matchesFeature, shortLoan, RATE_TYPE_OPTIONS, FEATURE_OPTIONS, PRIORITY_BANK_OPTIONS, type PropTypeFilter } from '@/lib/insurance/rateFilters'
 import RatePackageEditorModal from '@/components/insurance/rates/RatePackageEditorModal'
-import { PackageBadges, PackageDetailNotes } from '@/components/insurance/rates/PackageNotices'
+import PackageCard, { CardChip } from '@/components/insurance/rates/PackageCard'
 import Link from 'next/link'
 import RateCompareModal from '@/components/insurance/rates/RateCompareModal'
 import { matchPromotions, type MatchedPromotion } from '@/lib/insurance/promotions'
 import type { BankPromotion } from '@/lib/types/promotions'
 import PromoBanner from '@/components/insurance/promotions/PromoBanner'
-import PromoBadge from '@/components/insurance/promotions/PromoBadge'
-import PromoDetail from '@/components/insurance/promotions/PromoDetail'
 import InsuranceBankDropdown from '@/components/insurance/BankDropdown'
 import InlineAlert from '@/components/shared/InlineAlert'
 import Spinner from '@/components/shared/Spinner'
-import { Percent, Plus, Pencil, Copy, Trash2, Search, Lock, LockOpen, Wallet, Building2, X, ChevronDown, RefreshCcw, Upload, Eye, Check, GitCompare } from 'lucide-react'
+import { Percent, Plus, Pencil, Copy, Trash2, Search, X, RefreshCcw, Upload, Eye, GitCompare } from 'lucide-react'
 import type { SoraRates } from '@/lib/insurance/sora'
 import { useOrgSettings } from '@/lib/settings/useOrgSettings'
-
-// ── Helpers ───────────────────────────────────────────────────────────────
-
-function headlineRate(schedule: RateScheduleEntry[], sora: SoraRates | null) {
-    const first = schedule?.[0]
-    if (!first) return { big: '—', sub: '' }
-    const { rate } = effectiveRate(first, sora)
-
-    if (first.type === 'fixed') {
-        const fixedYrs = schedule.filter(e => e.type === 'fixed' && !e.thereafter)
-        const n = fixedYrs.length
-        const allSame = fixedYrs.every(e => e.rate === first.rate)
-        // "Yrs 1–3 · Fixed" when uniform; "Yr 1 · Entry rate" when rates step up
-        const label = n <= 1 ? 'Yr 1 · Fixed'
-            : allSame     ? `Yrs 1–${n} · Fixed`
-            :               'Yr 1 · Entry rate'
-        return { big: rate != null ? `${rate.toFixed(2)}%` : '—', sub: label }
-    }
-
-    // Floating
-    const sub = `Yr 1 · ${first.reference || 'Floating'}`
-    if (rate != null) return { big: `${rate.toFixed(2)}%`, sub }
-    return { big: first.spread != null ? `+${first.spread.toFixed(2)}%` : (first.reference || '—'), sub }
-}
-
-function shortPropType(pt: string): string {
-    const l = pt.toLowerCase()
-    if (l.includes('executive')) return 'EC'
-    if (pt === 'HDB / Private') return 'HDB / Pvt'
-    return pt
-}
-
 
 // ── Filter config ─────────────────────────────────────────────────────────
 
@@ -185,16 +151,18 @@ export default function RatesView({ forceReadOnly = false }: { forceReadOnly?: b
         return items
     }, [packages, parsedLoan, currentBank, propType, rateTypes, features, priorityBanks, q, hasFilters, admin])
 
+    // No loan typed: one card per product, its loan sizes inside. With a loan, the
+    // loan-size filter has already kept the step that applies, so each is its own card.
     const columns = useMemo(() =>
         COLUMN_DEFS
-            .map(def => ({
-                ...def,
-                items: filteredPackages
-                    .filter(({ pkg }) => def.match(pkg))
-                    .sort((a, b) => (a.pkg.first_year_rate ?? Infinity) - (b.pkg.first_year_rate ?? Infinity)),
-            }))
-            .filter(col => col.items.length > 0),
-        [filteredPackages]
+            .map(def => {
+                const items = filteredPackages.filter(({ pkg }) => def.match(pkg))
+                const groups = (parsedLoan ? items.map(i => [i]) : groupLadders(items))
+                    .sort((a, b) => (a[0].pkg.first_year_rate ?? Infinity) - (b[0].pkg.first_year_rate ?? Infinity))
+                return { ...def, groups }
+            })
+            .filter(col => col.groups.length > 0),
+        [filteredPackages, parsedLoan]
     )
 
     const appealCount = filteredPackages.filter(i => i.appeal).length
@@ -571,41 +539,40 @@ export default function RatesView({ forceReadOnly = false }: { forceReadOnly?: b
                 <div className="overflow-x-auto pb-4 -mx-1 px-1">
                     <div
                         className="flex gap-4 items-start"
-                        style={{ minWidth: `${columns.length * 292 + Math.max(0, columns.length - 1) * 16}px` }}
+                        style={{ minWidth: `${columns.length * 304 + Math.max(0, columns.length - 1) * 16}px` }}
                     >
                         {columns.map(col => (
-                            <div key={col.key} className="w-[292px] flex-shrink-0">
+                            <div key={col.key} className="w-[304px] flex-shrink-0">
                                 {/* Column header */}
                                 <div className="mb-3 px-0.5">
                                     <div className="flex items-center justify-between mb-2">
                                         <span className="font-bold text-[13px] text-[#052d4a] tracking-tight">{col.label}</span>
-                                        <span className="text-[11px] font-medium text-slate-400 tabular-nums">{col.items.length}</span>
+                                        <span className="text-[11px] font-medium text-slate-400 tabular-nums">{col.groups.length}</span>
                                     </div>
                                     <div className="h-[2px] rounded-full" style={{ background: col.accentHex }} />
                                 </div>
 
                                 {/* Cards */}
                                 <div className="space-y-3">
-                                    {col.items.map(({ pkg, appeal }) => (
+                                    {col.groups.map(group => (
                                         <RateCard
-                                            key={pkg.id}
-                                            pkg={pkg}
+                                            key={group[0].pkg.id}
+                                            group={group}
                                             sora={sora}
                                             admin={admin}
-                                            appeal={appeal}
-                                            busy={busyId === pkg.id}
-                                            confirming={confirmDelete === pkg.id}
-                                            priorityMin={priorityBanks.has(pkg.bank) ? priorityMin(pkg) : null}
-                                            promos={promosByBank.get(pkg.bank) ?? []}
-                                            selected={compareIds.has(pkg.id)}
-                                            selectDisabled={!compareIds.has(pkg.id) && compareIds.size >= MAX_COMPARE}
-                                            onToggleCompare={() => toggleCompare(pkg.id)}
-                                            onEdit={() => { setEditing(pkg); setEditorOpen(true) }}
-                                            onDuplicate={() => handleDuplicate(pkg.id)}
-                                            onPublish={() => handlePublish([pkg.id])}
-                                            onAskDelete={() => setConfirmDelete(pkg.id)}
+                                            busyId={busyId}
+                                            confirmDelete={confirmDelete}
+                                            priorityBanks={priorityBanks}
+                                            promos={promosByBank.get(group[0].pkg.bank) ?? []}
+                                            compareIds={compareIds}
+                                            compareFull={compareIds.size >= MAX_COMPARE}
+                                            onToggleCompare={toggleCompare}
+                                            onEdit={p => { setEditing(p); setEditorOpen(true) }}
+                                            onDuplicate={handleDuplicate}
+                                            onPublish={id => handlePublish([id])}
+                                            onAskDelete={setConfirmDelete}
                                             onCancelDelete={() => setConfirmDelete(null)}
-                                            onConfirmDelete={() => handleDelete(pkg.id)}
+                                            onConfirmDelete={handleDelete}
                                         />
                                     ))}
                                 </div>
@@ -664,172 +631,57 @@ export default function RatesView({ forceReadOnly = false }: { forceReadOnly?: b
 }
 
 // ── RateCard ──────────────────────────────────────────────────────────────
-// Collapsed: fixed predictable height — bank, name, big rate, 3 chips.
-// Expanded: rate schedule, features, subsidies revealed below.
+// One product: the shared PackageCard, plus its loan-size steps (no loan typed)
+// and the admin actions. The step shown is the one the agent picked.
 
 function RateCard({
-    pkg, sora, admin, appeal, busy, confirming, priorityMin, promos,
-    selected, selectDisabled, onToggleCompare,
+    group, sora, admin, busyId, confirmDelete, priorityBanks, promos,
+    compareIds, compareFull, onToggleCompare,
     onEdit, onDuplicate, onPublish, onAskDelete, onCancelDelete, onConfirmDelete,
 }: {
-    pkg: MortgagePackage
+    group: { pkg: MortgagePackage; appeal: boolean }[]
     sora: SoraRates | null
     admin: boolean
-    appeal: boolean
-    busy: boolean
-    confirming: boolean
-    priorityMin?: number | null
+    busyId: string | null
+    confirmDelete: string | null
+    priorityBanks: Set<string>
     promos: MatchedPromotion[]
-    selected: boolean
-    selectDisabled: boolean
-    onToggleCompare: () => void
-    onEdit: () => void
-    onDuplicate: () => void
-    onPublish: () => void
-    onAskDelete: () => void
+    compareIds: Set<string>
+    compareFull: boolean
+    onToggleCompare: (id: string) => void
+    onEdit: (pkg: MortgagePackage) => void
+    onDuplicate: (id: string) => void
+    onPublish: (id: string) => void
+    onAskDelete: (id: string) => void
     onCancelDelete: () => void
-    onConfirmDelete: () => void
+    onConfirmDelete: (id: string) => void
 }) {
-    const [expanded, setExpanded] = useState(false)
-    const head   = headlineRate(pkg.rate_schedule, sora)
-    const locked = pkg.lockin_years > 0
+    const [activeId, setActiveId] = useState(group[0].pkg.id)
+    const { pkg, appeal } = group.find(i => i.pkg.id === activeId) ?? group[0]
+    const checked = compareIds.has(pkg.id)
+    const busy = busyId === pkg.id
 
     return (
-        <div className={`rounded-lg border bg-white transition-all overflow-hidden hover:border-slate-300 ${selected ? 'border-[#03a9e7] ring-1 ring-[#03a9e7]' : appeal ? 'border-amber-200' : 'border-slate-200'}`}>
-            {/* ── Always-visible section (mirrors the workflow package card) ── */}
-            <div className="p-3">
-                <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                        <p className="text-sm font-semibold text-[#052d4a] truncate flex items-center gap-1.5">
-                            {locked ? <Lock size={12} className="text-slate-400 shrink-0" /> : <LockOpen size={12} className="text-slate-400 shrink-0" />}
-                            {pkg.bank}
-                            {locked ? ` · ${pkg.lockin_years}Y lock-in` : ' · No lock-in'}
-                        </p>
-                        <p className="text-xs text-slate-500 truncate">{stripBankPrefix(pkg.package_name, pkg.bank)}</p>
-                        <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
-                            {pkg.status === 'draft' && (
-                                <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-500 border border-slate-200">Draft</span>
-                            )}
-                            {appeal && (
-                                <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-amber-50 text-amber-600 border border-amber-200">Appeal · needs {shortLoan(pkg.min_loan_size)}</span>
-                            )}
-                            <PackageBadges pkg={pkg} showPriorityMin={false} />
-                            <SmallChip icon={Building2}>{shortPropType(pkg.property_type)}</SmallChip>
-                            <SmallChip icon={Wallet}>
-                                {priorityMin != null && priorityMin < pkg.min_loan_size
-                                    ? <><span className="line-through text-slate-300 mr-1">{shortLoan(pkg.min_loan_size)}</span><span className="text-violet-600 font-semibold">Min {shortLoan(priorityMin)}</span></>
-                                    : pkg.priority_min_loan != null && Number(pkg.priority_min_loan) < pkg.min_loan_size
-                                        ? <>Min {shortLoan(pkg.min_loan_size)} <span className="text-violet-600 font-semibold ml-1">· Priority {shortLoan(Number(pkg.priority_min_loan))}</span></>
-                                        : <>Min {shortLoan(pkg.min_loan_size)}</>
-                                }
-                            </SmallChip>
-                            {(() => {
-                                const style = packageStyle(pkg)
-                                if (!style) return null
-                                return style === 'flexi'
-                                    ? <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#03a9e7] bg-sky-50 border border-[#03a9e7]/30 rounded-full px-1.5 py-0.5 whitespace-nowrap">
-                                          <RefreshCcw size={9} className="shrink-0" />Flexi
-                                      </span>
-                                    : <span className="inline-flex items-center gap-1 text-[10px] font-medium text-slate-500 bg-slate-50 border border-slate-200 rounded-full px-1.5 py-0.5 whitespace-nowrap">
-                                          <Lock size={9} className="text-slate-400 shrink-0" />Traditional
-                                      </span>
-                            })()}
-                            {promos.map(m => <PromoBadge key={m.promo.id} matched={m} compact />)}
-                        </div>
-                    </div>
-                    <div className="text-right shrink-0">
-                        <p className="text-base font-bold text-[#03a9e7] tabular-nums leading-none">{head.big}</p>
-                        <p className="text-[9px] text-slate-400 mt-1 uppercase tracking-wide">{head.sub}</p>
-                    </div>
-                </div>
-            </div>
-
-            {/* Compare toggle + expand for full package details */}
-            <div className="flex items-stretch border-t border-slate-100 text-[11px]">
-                <button type="button" onClick={onToggleCompare} disabled={selectDisabled && !selected}
-                    title={selectDisabled && !selected ? 'Compare up to 3 packages' : selected ? 'Remove from comparison' : 'Add to comparison'}
-                    className={`flex items-center gap-1.5 px-3 py-1.5 font-medium border-r border-slate-100 transition-colors whitespace-nowrap
-                        ${selected ? 'text-[#03a9e7]' : (selectDisabled ? 'text-slate-300 cursor-not-allowed' : 'text-slate-400 hover:text-[#03a9e7]')}`}>
-                    <span className={`w-3.5 h-3.5 rounded border flex items-center justify-center shrink-0 ${selected ? 'bg-[#03a9e7] border-[#03a9e7]' : 'border-slate-300'}`}>
-                        {selected && <Check size={9} className="text-white" strokeWidth={3} />}
-                    </span>
-                    Compare
-                </button>
-                <button type="button" onClick={() => setExpanded(v => !v)}
-                    className="flex-1 flex items-center justify-center gap-1.5 py-1.5 font-medium text-slate-400 hover:text-[#03a9e7]">
-                    {expanded ? 'Hide details' : 'Full package details'} <ChevronDown size={12} className={expanded ? 'rotate-180' : ''} />
-                </button>
-            </div>
-
-            {/* ── Expandable section ─────────────────────────────── */}
-            {expanded && (
-                <div className="px-3 pb-3 pt-2 space-y-3 bg-slate-50/60 border-t border-slate-100">
-                    {promos.map(m => <PromoDetail key={m.promo.id} matched={m} />)}
-
-                    {/* Rate schedule */}
-                    <div className="rounded-xl overflow-hidden border border-slate-100 divide-y divide-slate-100 bg-white">
-                        {pkg.rate_schedule.map((e, i) => {
-                            const yearLabel = e.thereafter ? 'After' : `Y${e.year}`
-                            const rateText  = formatRateEntry(e).split(': ').slice(1).join(': ')
-                            const { rate }  = e.type === 'floating' ? effectiveRate(e, sora) : { rate: null }
-                            const inLockin  = !e.thereafter && typeof e.year === 'number' && e.year <= pkg.lockin_years
-                            return (
-                                <div key={i} className={`flex items-center justify-between px-3 py-2 text-[11px] ${e.thereafter ? 'bg-slate-50/50' : 'bg-white'}`}>
-                                    <span className={`flex items-center gap-1.5 font-medium ${e.thereafter ? 'text-slate-400' : 'text-slate-600'}`}>
-                                        {inLockin && <span className="w-1 h-1 rounded-full bg-[#03a9e7] shrink-0" />}
-                                        {yearLabel}
-                                    </span>
-                                    <span className="text-slate-700 tabular-nums text-right">
-                                        {rateText}
-                                        {rate != null && <span className="text-[#0277a8] ml-1">({rate.toFixed(2)}%)</span>}
-                                    </span>
-                                </div>
-                            )
-                        })}
-                    </div>
-
-                    {/* Features */}
-                    {pkg.features.length > 0 && (
-                        <ul className="space-y-1 pt-0.5">
-                            {pkg.features.map((f, i) => (
-                                <li key={i} className="flex gap-1.5 text-[11px] text-slate-500 leading-snug">
-                                    <span className="text-[#03a9e7] shrink-0 mt-0.5">›</span>
-                                    <span>{f}</span>
-                                </li>
-                            ))}
-                        </ul>
-                    )}
-
-                    {/* Subsidies */}
-                    {pkg.subsidies && (
-                        <p className="text-[11px] text-emerald-700 bg-emerald-50 rounded-lg px-3 py-2">
-                            <span className="font-semibold">Subsidy:</span> {pkg.subsidies}
-                        </p>
-                    )}
-
-                    {/* Min loan note */}
-                    {pkg.min_loan_note && (
-                        <p className="text-[10px] text-slate-400 italic">{pkg.min_loan_note}</p>
-                    )}
-
-                    <PackageDetailNotes pkg={pkg} />
-
-                    {/* Admin remarks */}
-                    {admin && pkg.remarks && (
-                        <p className="text-[10px] text-slate-400 italic border-l-2 border-slate-200 pl-2">
-                            {pkg.remarks}
-                        </p>
-                    )}
-                </div>
-            )}
-
-            {/* ── Admin footer ─────────────────────────────────────── */}
-            {admin && (
+        <PackageCard
+            pkg={pkg}
+            sora={sora}
+            promos={promos}
+            appeal={appeal}
+            priorityMinActive={priorityBanks.has(pkg.bank) ? priorityMin(pkg) : null}
+            steps={group.length > 1 ? group.map(i => ({ pkg: i.pkg, label: headlineRate(i.pkg.rate_schedule, sora).big })) : undefined}
+            onStep={setActiveId}
+            compare={{ checked, disabled: !checked && compareFull, onToggle: () => onToggleCompare(pkg.id) }}
+            showRemarks={admin}
+            tags={<>
+                {pkg.status === 'draft' && <CardChip>Draft</CardChip>}
+                {appeal && <CardChip tone="warn" title="Up to 10% under the minimum: the bank may approve on appeal">Appeal · needs {shortLoan(pkg.min_loan_size)}</CardChip>}
+            </>}
+            footer={admin ? (
                 <div className="px-3 py-2 border-t border-slate-100 flex items-center justify-end gap-2">
-                    {confirming ? (
+                    {confirmDelete === pkg.id ? (
                         <div className="flex items-center gap-2">
                             <span className="text-[11px] text-slate-500">Delete?</span>
-                            <button onClick={onConfirmDelete} disabled={busy}
+                            <button onClick={() => onConfirmDelete(pkg.id)} disabled={busy}
                                 className="text-[11px] font-semibold text-red-500 hover:underline">
                                 {busy ? '…' : 'Yes'}
                             </button>
@@ -838,41 +690,32 @@ function RateCard({
                     ) : (
                         <div className="flex items-center">
                             {pkg.status === 'draft' && (
-                                <button onClick={onPublish} disabled={busy} title="Publish"
+                                <button onClick={() => onPublish(pkg.id)} disabled={busy} title="Publish"
                                     className="flex items-center gap-1 px-2 py-1 text-[10px] font-semibold text-emerald-600 hover:bg-emerald-50 rounded-lg mr-1 transition-colors">
                                     <Eye size={11} /> Publish
                                 </button>
                             )}
-                            <button onClick={onEdit} title="Edit"
+                            <button onClick={() => onEdit(pkg)} title="Edit"
                                 className="p-1.5 text-slate-300 hover:text-[#03a9e7] hover:bg-slate-50 rounded-lg transition-colors">
                                 <Pencil size={12} />
                             </button>
-                            <button onClick={onDuplicate} disabled={busy} title="Duplicate"
+                            <button onClick={() => onDuplicate(pkg.id)} disabled={busy} title="Duplicate"
                                 className="p-1.5 text-slate-300 hover:text-[#03a9e7] hover:bg-slate-50 rounded-lg disabled:opacity-40 transition-colors">
                                 <Copy size={12} />
                             </button>
-                            <button onClick={onAskDelete} title="Delete"
+                            <button onClick={() => onAskDelete(pkg.id)} title="Delete"
                                 className="p-1.5 text-slate-300 hover:text-red-400 hover:bg-red-50 rounded-lg transition-colors">
                                 <Trash2 size={12} />
                             </button>
                         </div>
                     )}
                 </div>
-            )}
-        </div>
+            ) : undefined}
+        />
     )
 }
 
 // ── Small reusable bits ───────────────────────────────────────────────────
-
-function SmallChip({ icon: Icon, children }: { icon: React.ElementType; children: React.ReactNode }) {
-    return (
-        <span className="inline-flex items-center gap-1 text-[10px] font-medium text-slate-500 bg-slate-50 border border-slate-200 rounded-md px-1.5 py-0.5 whitespace-nowrap">
-            <Icon size={9} className="text-slate-400 shrink-0" />
-            {children}
-        </span>
-    )
-}
 
 function FilterPill({
     children, active, disabled, onClick, color,

@@ -1,28 +1,18 @@
 'use client'
 
-import { PackageBadges, PackageDetailNotes } from '@/components/insurance/rates/PackageNotices'
 import { useMemo, useState } from 'react'
 import type { MortgagePackage } from '@/lib/types/rates'
 import type { SoraRates } from '@/lib/insurance/sora'
 import type { PurchaseRecommendation } from '@/lib/insurance/purchaseRecommend'
-import { packageStyle, stripBankPrefix, shortLoan, groupByRateTypeColumn, matchesRateType, matchesFeature, RATE_TYPE_OPTIONS, FEATURE_OPTIONS } from '@/lib/insurance/rateFilters'
-import { formatRateSchedule, isSoraStale, soraAgeDays } from '@/lib/insurance/rateSchedule'
+import { priorityMin, shortLoan, groupByRateTypeColumn, matchesRateType, matchesFeature, RATE_TYPE_OPTIONS, FEATURE_OPTIONS } from '@/lib/insurance/rateFilters'
+import { isSoraStale, soraAgeDays } from '@/lib/insurance/rateSchedule'
 import type { MatchedPromotion } from '@/lib/insurance/promotions'
 import { useRecommendations } from '@/lib/insurance/useRecommendations'
-import PromoBadge from '@/components/insurance/promotions/PromoBadge'
-import PromoDetail from '@/components/insurance/promotions/PromoDetail'
 import Spinner from '@/components/shared/Spinner'
 import RateCompareModal from '@/components/insurance/rates/RateCompareModal'
-import { Sparkles, Check, AlertTriangle, ChevronDown, Lock, LockOpen, SlidersHorizontal, RefreshCcw, Columns2, CheckSquare, Square, Crown } from 'lucide-react'
+import PackageCard, { CardChip, CardHighlight } from '@/components/insurance/rates/PackageCard'
+import { Sparkles, AlertTriangle, ChevronDown, SlidersHorizontal, Columns2, Crown } from 'lucide-react'
 import { useOrgSettings } from '@/lib/settings/useOrgSettings'
-
-/** Flexi / Traditional badge — matches the Rates page. */
-function StyleBadge({ style }: { style: 'flexi' | 'traditional' | null }) {
-    if (!style) return null
-    return style === 'flexi'
-        ? <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#03a9e7] bg-sky-50 border border-[#03a9e7]/30 rounded-full px-1.5 py-0.5 whitespace-nowrap"><RefreshCcw size={9} className="shrink-0" />Flexi</span>
-        : <span className="inline-flex items-center gap-1 text-[10px] font-medium text-slate-500 bg-slate-50 border border-slate-200 rounded-full px-1.5 py-0.5 whitespace-nowrap"><Lock size={9} className="text-slate-400 shrink-0" />Traditional</span>
-}
 
 // Granular Fixed-lock-in + Floating pills (BUC is property-driven, never a manual pill).
 const REFINE_RATE_TYPES = RATE_TYPE_OPTIONS.filter(o => o.key !== 'BUC')
@@ -58,8 +48,6 @@ const fmt = (n: number) => `$${Math.round(n).toLocaleString()}`
 // real assessment), no horizon signals.
 export default function PurchasePackages({ loan, tenureYears, propertyType, bucOnly, priorityBanks, selectedId, caseId, clientEmail, clientName, onSelect }: Props) {
     const settings = useOrgSettings()
-    const [openDetails, setOpenDetails] = useState<Record<string, boolean>>({})
-    const toggleDetails = (id: string) => setOpenDetails(prev => ({ ...prev, [id]: !prev[id] }))
     // Each column shows only the top few by default; expand per-column to see the rest.
     const COLUMN_LIMIT = 3
     const [expandedCols, setExpandedCols] = useState<Set<string>>(new Set())
@@ -202,12 +190,12 @@ export default function PurchasePackages({ loan, tenureYears, propertyType, bucO
             ) : (
                 /* Grouped into rate-type columns, side-by-side like the Rates browse tab. */
                 <div className={`overflow-x-auto p-3 transition-opacity ${updating ? 'opacity-60' : ''}`} aria-busy={updating}>
-                    <div className="flex gap-3 items-start" style={{ minWidth: `${columns.length * 264 + Math.max(0, columns.length - 1) * 12}px` }}>
+                    <div className="flex gap-3 items-start" style={{ minWidth: `${columns.length * 288 + Math.max(0, columns.length - 1) * 12}px` }}>
                         {columns.map(({ col, items }) => {
                             const colExpanded = expandedCols.has(col.key)
                             const shown = colExpanded ? items : items.slice(0, COLUMN_LIMIT)
                             return (
-                                <div key={col.key} className="w-[264px] flex-shrink-0">
+                                <div key={col.key} className="w-[288px] flex-shrink-0">
                                     <div className="mb-2 px-0.5">
                                         <div className="flex items-center justify-between mb-1.5">
                                             <span className="font-bold text-[12px] text-[#052d4a] tracking-tight">{col.label}</span>
@@ -215,7 +203,7 @@ export default function PurchasePackages({ loan, tenureYears, propertyType, bucO
                                         </div>
                                         <div className="h-[2px] rounded-full" style={{ background: col.accentHex }} />
                                     </div>
-                                    <div className="space-y-2">
+                                    <div className="space-y-3">
                                         {shown.map(rec => renderCard(rec))}
                                     </div>
                                     {items.length > COLUMN_LIMIT && (
@@ -269,92 +257,35 @@ export default function PurchasePackages({ loan, tenureYears, propertyType, bucO
         const promos = promosByBank[rec.pkg.bank] ?? []
         const isSelected = rec.pkg.id === selectedId
         const inCompare = compareIds.includes(rec.pkg.id)
-        const compareDisabled = !inCompare && compareIds.length >= MAX_COMPARE
         const monthly = rec.projection.newMonthly
-        const year1 = rec.projection.perYear[0]?.ratePct
-        const isOpen = !!openDetails[rec.pkg.id]
-        const scheduleLines = formatRateSchedule(rec.pkg.rate_schedule)
-        const isCheapest = rec.pkg.id === cheapestId
-        const hasSubsidy = !!rec.pkg.subsidies && !/^\s*(no|none|nil)/i.test(rec.pkg.subsidies)
-        const style = packageStyle(rec.pkg)
+        const isCheapest = rec.pkg.id === cheapestId && !rec.appeal
         return (
-            <div key={rec.pkg.id}
-                className={`rounded-lg border transition-all overflow-hidden ${
-                    isSelected ? 'border-[#03a9e7] bg-sky-50 shadow-sm' : 'border-slate-200 bg-white'
-                }`}
-            >
-                {/* Click body to select */}
-                <button type="button" onClick={() => onSelect(rec, sora, promos)} className="w-full text-left p-3">
-                    <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0">
-                            <p className="text-sm font-semibold text-[#052d4a] truncate flex items-center gap-1.5">
-                                {rec.pkg.lockin_years ? <Lock size={12} className="text-slate-400 shrink-0" /> : <LockOpen size={12} className="text-slate-400 shrink-0" />}
-                                {rec.pkg.bank}
-                                {rec.pkg.lockin_years ? ` · ${rec.pkg.lockin_years}Y lock-in` : ' · No lock-in'}
-                            </p>
-                            <p className="text-xs text-slate-500 truncate">{stripBankPrefix(rec.pkg.package_name, rec.pkg.bank)}</p>
-                            {(isCheapest || hasSubsidy || rec.appeal || rec.priority || rec.pkg.valid_until || style || promos.length > 0) && (
-                                <div className="flex flex-wrap gap-1.5 mt-1.5">
-                                    {isCheapest && !rec.appeal && <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-[#03a9e7]/10 text-[#03a9e7] border border-[#03a9e7]/30">Lowest rate</span>}
-                                    {rec.priority && <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-violet-50 text-violet-700 border border-violet-200"><Crown size={10} /> Priority</span>}
-                                    <PackageBadges pkg={rec.pkg} />
-                                    {rec.appeal && <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-amber-50 text-amber-600 border border-amber-200">Appeal · needs {shortLoan(rec.pkg.min_loan_size)}</span>}
-                                    {hasSubsidy && <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">Subsidy / rebate</span>}
-                                    <StyleBadge style={style} />
-                                    {promos.map(m => <PromoBadge key={m.promo.id} matched={m} compact />)}
-                                </div>
-                            )}
-                        </div>
-                        <div className="text-right shrink-0">
-                            {year1 != null && <p className="text-sm font-bold text-[#03a9e7]">{year1.toFixed(2)}%</p>}
-                            {monthly != null
-                                ? <p className="text-xs text-slate-600">{fmt(monthly)}</p>
-                                : <p className="text-[11px] text-slate-400">not auto-priced</p>}
-                            {isSelected && <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#03a9e7] mt-1"><Check size={12} /> Selected</span>}
-                        </div>
-                    </div>
-                </button>
-
-                {/* Compare toggle + details expander */}
-                <div className="flex items-stretch border-t border-slate-100 divide-x divide-slate-100">
-                    <button type="button" onClick={() => toggleCompare(rec.pkg.id)} disabled={compareDisabled}
-                        className={`flex-1 flex items-center justify-center gap-1 py-1.5 text-[11px] font-medium transition-colors ${
-                            inCompare ? 'text-[#03a9e7]' : compareDisabled ? 'text-slate-300 cursor-not-allowed' : 'text-slate-400 hover:text-[#03a9e7]'}`}>
-                        {inCompare ? <CheckSquare size={12} /> : <Square size={12} />} Compare
-                    </button>
-                    <button type="button" onClick={() => toggleDetails(rec.pkg.id)}
-                        className="flex-1 flex items-center justify-center gap-1 py-1.5 text-[11px] font-medium text-slate-400 hover:text-[#03a9e7]">
-                        {isOpen ? 'Hide' : 'Details'} <ChevronDown size={12} className={isOpen ? 'rotate-180' : ''} />
-                    </button>
-                </div>
-
-                {isOpen && (
-                    <div className="px-3 pb-3 pt-1 space-y-2 text-xs text-slate-600 bg-slate-50/60 border-t border-slate-100">
-                        <div>
-                            <p className="font-semibold text-slate-500 uppercase tracking-wide text-[10px] mb-1">Rate schedule</p>
-                            <ul className="space-y-0.5">
-                                {scheduleLines.map((l, i) => <li key={i} className="flex gap-1.5"><span className="text-slate-300">•</span>{l}</li>)}
-                            </ul>
-                        </div>
-                        {rec.pkg.features?.length > 0 && (
-                            <div>
-                                <p className="font-semibold text-slate-500 uppercase tracking-wide text-[10px] mb-1">Features</p>
-                                <ul className="space-y-0.5">
-                                    {rec.pkg.features.map((f, i) => <li key={i} className="flex gap-1.5"><span className="text-emerald-400">✓</span>{f}</li>)}
-                                </ul>
-                            </div>
-                        )}
-                        {rec.pkg.subsidies && <p><span className="font-semibold text-slate-500">Subsidies: </span>{rec.pkg.subsidies}</p>}
-                        {rec.pkg.min_loan_note && <p><span className="font-semibold text-slate-500">Min loan: </span>{rec.pkg.min_loan_note}</p>}
-                        <PackageDetailNotes pkg={rec.pkg} />
-                        {rec.pkg.remarks && <p className="text-slate-500 italic">{rec.pkg.remarks}</p>}
-                        {promos.map(m => <PromoDetail key={m.promo.id} matched={m} />)}
-                        {rec.projection.notes.length > 0 && (
-                            <p className="text-[11px] text-amber-600">{rec.projection.notes.join(' · ')}</p>
-                        )}
-                    </div>
-                )}
-            </div>
+            <PackageCard
+                key={rec.pkg.id}
+                pkg={rec.pkg}
+                sora={sora}
+                promos={promos}
+                headline={rec.projection.perYear[0]?.ratePct ?? null}
+                appeal={rec.appeal}
+                priorityMinActive={priorityBanks?.includes(rec.pkg.bank) ? priorityMin(rec.pkg) : null}
+                selected={isSelected}
+                onSelect={() => onSelect(rec, sora, promos)}
+                compare={{ checked: inCompare, disabled: !inCompare && compareIds.length >= MAX_COMPARE, onToggle: () => toggleCompare(rec.pkg.id) }}
+                highlights={isCheapest ? <CardHighlight icon={Sparkles}>Lowest rate</CardHighlight> : undefined}
+                aside={<>
+                    {monthly != null
+                        ? <p className="text-[12px] font-semibold text-slate-600 tabular-nums mt-1.5">{fmt(monthly)}<span className="font-normal text-slate-400">/mo</span></p>
+                        : <p className="text-[11px] text-slate-400 mt-1.5">not auto-priced</p>}
+                </>}
+                tags={<>
+                    {rec.priority && <CardChip tone="violet" icon={Crown}>Priority</CardChip>}
+                    {rec.appeal && <CardChip tone="warn">Appeal · needs {shortLoan(rec.pkg.min_loan_size)}</CardChip>}
+                </>}
+                showRemarks
+                detailsExtra={rec.projection.notes.length > 0
+                    ? <p className="text-[11px] text-amber-600">{rec.projection.notes.join(' · ')}</p>
+                    : undefined}
+            />
         )
     }
 }

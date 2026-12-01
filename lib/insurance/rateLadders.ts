@@ -49,7 +49,8 @@ const tag = (p: MortgagePackage): string => [
 
 const yearOneRef = (p: MortgagePackage) => p.rate_schedule.find(e => e.type === 'floating')?.reference ?? ''
 
-function productLabel(p: MortgagePackage): string {
+/** "2Y Fixed Flex", "3M SORA Floating": the product a package is a loan-size step of. */
+export function productLabel(p: MortgagePackage): string {
     if (p.product) return p.product
     const years = namedFixedYears(p.package_name) ?? fixedYears(p)
     const base = p.category === 'Fixed'
