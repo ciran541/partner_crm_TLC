@@ -25,8 +25,7 @@ export async function GET(request: Request) {
     // on their own profile row only.
     const { user } = await getServerUser()
     if (!user) {
-        const loginUrl = state === 'insurance' ? `${APP_URL}/insurance/login` : `${APP_URL}/property/login`
-        return NextResponse.redirect(loginUrl)
+        return NextResponse.redirect(`${APP_URL}/login`)
     }
 
     if (error || !code) {

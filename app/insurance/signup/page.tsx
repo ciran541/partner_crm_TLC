@@ -90,7 +90,7 @@ function InsuranceSignupInner() {
                 throw new Error(data.error || 'Failed to sign up')
             }
 
-            router.push('/insurance/login?registered=true')
+            router.push('/login?registered=true')
         } catch (err: any) {
             setError(err.message)
             setLoading(false)
@@ -275,7 +275,7 @@ function InsuranceSignupInner() {
                             <div style={{ marginTop: 24, textAlign: 'center' }}>
                                 <p style={{ fontSize: 14, color: '#64748b' }}>
                                     Already have an account?{' '}
-                                    <Link href="/insurance/login" style={{ color: '#03a9e7', fontWeight: 700, textDecoration: 'none' }}>
+                                    <Link href="/login" style={{ color: '#03a9e7', fontWeight: 700, textDecoration: 'none' }}>
                                         Sign in
                                     </Link>
                                 </p>

@@ -25,7 +25,7 @@ export default function ConsentRenewPage() {
     useEffect(() => {
         let active = true
         supabase.auth.getUser().then(async ({ data: { user } }) => {
-            if (!user) { router.replace('/insurance/login'); return }
+            if (!user) { router.replace('/login'); return }
             const { data: profile } = await supabase.from('profiles').select('app_type').eq('id', user.id).single()
             if (!active) return
             setUserId(user.id)

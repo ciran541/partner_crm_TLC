@@ -9,8 +9,8 @@ import type { AppType, UserRole } from '@/lib/types/shared'
  *
  * Runs on /property/*, /insurance/* and /admin/* page navigations (the matcher
  * excludes /api, static assets and _next). It refreshes the Supabase session
- * cookie and bounces unauthenticated visitors to their respective login page
- * (/login for /admin), and logged-in non-admins away from /admin — so the
+ * cookie and bounces unauthenticated visitors to /login (the one login page),
+ * and logged-in non-admins away from /admin — so the
  * client layout can render the shell instantly without blocking on a network
  * auth check. Role/domain authorization stays in the API routes and layouts.
  *
@@ -81,44 +81,28 @@ export async function middleware(request: NextRequest) {
 
     const { pathname } = request.nextUrl
     const isAdminPath = pathname === '/admin' || pathname.startsWith('/admin/')
-    // /login is the admin entry point (it routes via /redirect → getSafeRoute,
-    // which lands admins on /admin) — same place app/admin/layout.tsx sends them.
-    const loginPath = isAdminPath
-        ? '/login'
-        : pathname.startsWith('/property/') ? '/property/login' : '/insurance/login'
-    const isPropertyAuthPage = pathname === '/property/login' || pathname === '/property/signup' || pathname === '/property/forgot-password'
-    const isInsuranceAuthPage = pathname === '/insurance/login' || pathname === '/insurance/forgot-password' || pathname === '/insurance/signup'
-    const isAuthPage = isPropertyAuthPage || isInsuranceAuthPage
+    // /login is the ONE login page for every plan and for admins; it sends each
+    // user to their own home (homeRoute()). Signup stays per app because the
+    // invite decides the plan. The old /insurance/login and /property/login
+    // addresses are redirects in next.config.ts and never reach this code.
+    const isAuthPage = pathname === '/insurance/signup' || pathname === '/property/signup'
+    const isProtected = isAdminPath || pathname.startsWith('/property/') || pathname.startsWith('/insurance/')
 
     if (!user) {
-        if (pathname.startsWith('/property/') && !isPropertyAuthPage) {
-            const url = request.nextUrl.clone()
-            url.pathname = '/property/login'
-            url.search = ''
-            return redirectTo(url)
-        }
-
-        if (pathname.startsWith('/insurance/') && !isInsuranceAuthPage) {
-            const url = request.nextUrl.clone()
-            url.pathname = '/insurance/login'
-            url.search = ''
-            return redirectTo(url)
-        }
-
-        if (isAdminPath) {
+        if (isProtected && !isAuthPage) {
             const url = request.nextUrl.clone()
             url.pathname = '/login'
             url.search = ''
             return redirectTo(url)
         }
     } else if (!isAuthPage) {
-        // Skip this check on the login page itself — a disabled user still holds a
-        // valid Supabase session there, and redirecting to the same page would loop.
+        // Skip this check on the signup pages. (/login itself is outside the matcher,
+        // so a disabled user sent there with ?reason=suspended can't loop.)
         const profile = await fetchProfileGuard(user.id)
 
         if (profile?.status === 'disabled') {
             const url = request.nextUrl.clone()
-            url.pathname = loginPath
+            url.pathname = '/login'
             url.search = '?reason=suspended'
             return redirectTo(url)
         }

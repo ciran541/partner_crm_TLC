@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { ArrowLeft, Mail, ArrowRight, CheckCircle2 } from 'lucide-react'
 import Spinner from '@/components/shared/Spinner'
 
-export default function InsuranceForgotPassword() {
+export default function ForgotPasswordPage() {
     const [email, setEmail] = useState('')
     const [loading, setLoading] = useState(false)
     const [sent, setSent] = useState(false)
@@ -25,12 +25,12 @@ export default function InsuranceForgotPassword() {
     return (
         <div
             style={{
-                minHeight: '100vh',
+                minHeight: '100dvh',
                 background: 'linear-gradient(135deg, #f8fafc 0%, #eff6ff 100%)',
                 display: 'flex',
                 flexDirection: 'column',
                 justifyContent: 'center',
-                padding: '48px 16px',
+                padding: 'calc(48px + env(safe-area-inset-top)) 16px calc(48px + env(safe-area-inset-bottom))',
             }}
         >
             <div style={{ maxWidth: 440, width: '100%', margin: '0 auto' }}>
@@ -44,7 +44,7 @@ export default function InsuranceForgotPassword() {
                         Forgot your password?
                     </h1>
                     <p style={{ fontSize: 14, color: '#64748b' }}>
-                        Enter your email and we'll send you a reset link.
+                        Enter your email and we&apos;ll send you a reset link.
                     </p>
                 </div>
 
@@ -63,7 +63,7 @@ export default function InsuranceForgotPassword() {
                                 Check your email
                             </p>
                             <p style={{ fontSize: 14, color: '#64748b', lineHeight: 1.6, marginBottom: 28 }}>
-                                If <strong>{email}</strong> is registered, we've sent a password reset link to it.
+                                If <strong>{email}</strong> is registered, we&apos;ve sent a password reset link to it.
                             </p>
                         </>
                     ) : (
@@ -109,7 +109,7 @@ export default function InsuranceForgotPassword() {
 
                     <div style={{ marginTop: 24, textAlign: 'center' }}>
                         <Link
-                            href="/insurance/login"
+                            href="/login"
                             style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 14, color: '#03a9e7', fontWeight: 600, textDecoration: 'none' }}
                         >
                             <ArrowLeft size={14} /> Back to sign in

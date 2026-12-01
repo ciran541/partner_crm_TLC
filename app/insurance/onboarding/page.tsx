@@ -69,7 +69,7 @@ function OnboardingInner() {
         let active = true
         const run = async () => {
             const { data: { user } } = await supabase.auth.getUser()
-            if (!user) { router.replace('/insurance/login'); return }
+            if (!user) { router.replace('/login'); return }
 
             const { data: profile } = await supabase
                 .from('profiles')

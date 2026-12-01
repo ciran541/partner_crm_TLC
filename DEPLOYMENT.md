@@ -113,7 +113,7 @@ The property agent app does **not** use Supabase email-based auth flows
 
 Go through this checklist after the first deploy:
 
-- [ ] Login at `https://yourdomain.com/property/login` works
+- [ ] Login at `https://yourdomain.com/login` works (and `/property/login`, `/insurance/login` redirect to it)
 - [ ] Agent can create a case — check the case appears in Supabase
 - [ ] Agent can connect Google Calendar at `/property/profile` → Integrations
 - [ ] Creating a case with `followup_preference = 'self'` creates a calendar event in the agent's Google Calendar

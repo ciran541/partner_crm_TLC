@@ -3,10 +3,9 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { sendPasswordResetEmail } from '@/lib/email/sendAgentAuthEmail'
 import { rateLimitOrResponse } from '@/lib/rateLimit'
 
-// Shared by both /property/forgot-password and /insurance/forgot-password —
-// the reset-password page already looks up profile.app_type itself to
-// redirect to the right login afterward, so this route doesn't need to know
-// which app the requester belongs to.
+// Used by /forgot-password (one page for every plan and admins). After the
+// reset, everyone signs in at /login, which routes them to their own app —
+// so this route doesn't need to know which app the requester belongs to.
 export async function POST(request: Request) {
     const limited = await rateLimitOrResponse(request, 'forgot-password')
     if (limited) return limited

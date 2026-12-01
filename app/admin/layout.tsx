@@ -195,11 +195,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
                     avatarColor="#03a9e7"
                     onSignOut={handleSignOut}
                     alwaysShowMenu
-                    addAccountLinks={[
-                        { label: 'Add admin login', href: '/login' },
-                        { label: 'Add Premium login', href: '/insurance/login' },
-                        { label: 'Add Basic / Starter login', href: '/property/login?add=1' },
-                    ]}
+                    addAccountLinks={[{ label: 'Add another login', href: '/login?add=1' }]}
                 />
             </div>
             <button onClick={handleSignOut} className="flex items-center gap-2 text-slate-400 hover:text-red-400 transition-colors text-xs font-medium">

@@ -103,7 +103,7 @@ function PropertyProfileContent() {
 
     async function handleSignOut() {
         await supabase.auth.signOut()
-        router.push('/property/login')
+        router.push('/login')
     }
 
     async function fetchCalendarStatus() {

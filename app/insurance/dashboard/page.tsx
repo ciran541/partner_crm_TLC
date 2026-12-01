@@ -71,7 +71,7 @@ export default function MortgagePlannerPage() {
         setError(null)
         try {
             const { data: { user } } = await supabase.auth.getUser()
-            if (!user) { router.push('/insurance/login'); return }
+            if (!user) { router.push('/login'); return }
 
             const { data, error: insertError } = await supabase
                 .from('cases')

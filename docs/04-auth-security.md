@@ -11,7 +11,7 @@ Supabase Auth handles identity (passwords, sessions, cookies). The shared `profi
 Runs at the edge on every `/property/*` and `/insurance/*` **page** navigation (its matcher excludes `/api` and static assets). It does exactly three cheap things:
 
 1. **Refreshes the Supabase session cookie** (and carries rotated cookies onto redirects — a subtle bug fix documented in the file: lose those and a browser gets stuck with a dead refresh token).
-2. **Bounces unauthenticated visitors** to the correct login page for their URL prefix. Login / signup / forgot-password pages are excluded from the gate.
+2. **Bounces unauthenticated visitors** to `/login`, the one login page for every plan and admins (it routes each user to their own app after sign-in). Signup pages are excluded from the gate; `/login` and `/forgot-password` are outside it.
 3. **Bounces disabled accounts** to login with `?reason=suspended` (checked via a direct service-role query on `profiles.status`).
 
 It deliberately does **not** check roles — that keeps it fast and keeps authorization logic in one place further down.

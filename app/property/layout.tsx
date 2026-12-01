@@ -58,7 +58,8 @@ export default function PropertyLayout({ children }: { children: ReactNode }) {
     // default in app/insurance/dashboard/layout.tsx.
     const [internalOpen, setInternalOpen] = useState(false)
 
-    const isAuthPage = pathname === '/property/login' || pathname === '/property/signup'
+    // Signup renders without the app shell. (Login is the shared /login page.)
+    const isAuthPage = pathname === '/property/signup'
 
     // Instant shell: read the email/initials from the LOCAL session (no network
     // round-trip) so the chrome renders immediately instead of behind a spinner.
@@ -81,32 +82,9 @@ export default function PropertyLayout({ children }: { children: ReactNode }) {
             const { data: { user } } = await supabase.auth.getUser()
             if (!active) return
 
-            if (isAuthPage) {
-                // `?add=1` comes from the account switcher's "Add property agent
-                // login" — the person is deliberately signing in a SECOND account,
-                // so don't bounce them back into the one that's already active.
-                const addingAccount = new URLSearchParams(window.location.search).get('add') === '1'
-                if (user && !addingAccount) {
-                    const { data: profile } = await supabase
-                        .from('profiles')
-                        .select('role, app_type, subscription_tier')
-                        .eq('id', user.id)
-                        .single()
-                    if (active && profile && canAccessProperty(profile.role, profile.app_type)) {
-                        // Same destination logic as the login form's own submit handler
-                        // (app/property/login/page.tsx) — this branch covers the case
-                        // where a session is already active and the agent lands back on
-                        // /property/login anyway, bypassing that handler entirely.
-                        const dest = hasPropertyPremium(profile.role, profile.app_type, profile.subscription_tier)
-                            ? '/property/rates'
-                            : getSafeRoute(profile.role, profile.app_type)
-                        router.replace(dest)
-                    }
-                }
-                return
-            }
+            if (isAuthPage) return
 
-            if (!user) return // middleware handles the redirect to /property/login
+            if (!user) return // middleware handles the redirect to /login
 
             const { data: profile } = await supabase
                 .from('profiles')
@@ -116,7 +94,7 @@ export default function PropertyLayout({ children }: { children: ReactNode }) {
             if (!active) return
 
             if (!profile || !canAccessProperty(profile.role, profile.app_type)) {
-                router.replace(profile ? getSafeRoute(profile.role, profile.app_type) : '/property/login')
+                router.replace(profile ? getSafeRoute(profile.role, profile.app_type) : '/login')
                 return
             }
 
@@ -139,7 +117,7 @@ export default function PropertyLayout({ children }: { children: ReactNode }) {
 
             if (profile.status === 'disabled') {
                 await supabase.auth.signOut()
-                router.replace('/property/login?error=account_disabled')
+                router.replace('/login?reason=suspended')
                 return
             }
 
@@ -165,7 +143,7 @@ export default function PropertyLayout({ children }: { children: ReactNode }) {
         const { data: { user } } = await supabase.auth.getUser()
         if (user) removeLinkedAccount(user.id)
         await supabase.auth.signOut()
-        router.push('/property/login')
+        router.push('/login')
     }
 
     if (isAuthPage) {
@@ -286,11 +264,7 @@ export default function PropertyLayout({ children }: { children: ReactNode }) {
                             roleLabel={accountLabel(profileState.role, profileState.appType, profileState.tier)}
                             avatarColor="#059669"
                             onSignOut={handleSignOut}
-                            addAccountLinks={[
-                                { label: 'Add Basic / Starter login', href: '/property/login?add=1' },
-                                { label: 'Add Premium login', href: '/insurance/login' },
-                                { label: 'Add admin login', href: '/login' },
-                            ]}
+                            addAccountLinks={[{ label: 'Add another login', href: '/login?add=1' }]}
                         />
                     </div>
                     <button

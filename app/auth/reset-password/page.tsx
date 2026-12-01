@@ -17,7 +17,6 @@ function ResetPasswordInner() {
     const [confirm, setConfirm] = useState('')
     const [loading, setLoading] = useState(false)
     const [error, setError] = useState<string | null>(null)
-    const [redirectPath, setRedirectPath] = useState('/property/login')
 
     useEffect(() => {
         // If the callback route flagged an error (invalid/expired code)
@@ -33,13 +32,6 @@ function ResetPasswordInner() {
                 return
             }
 
-            // Determine which portal to redirect back to after reset
-            const { data: profile } = await supabase
-                .from('profiles')
-                .select('app_type')
-                .eq('id', session.user.id)
-                .single()
-            setRedirectPath(profile?.app_type === 'insurance' ? '/insurance/login' : '/property/login')
             setPageState('ready')
         })
     }, [searchParams])
@@ -118,26 +110,17 @@ function ResetPasswordInner() {
                             <p style={{ fontSize: 14, color: '#64748b', marginBottom: 28 }}>
                                 This reset link has expired or already been used. Request a new one from the login page.
                             </p>
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                                <button
-                                    onClick={() => router.push('/property/forgot-password')}
-                                    className="btn-emerald btn-lg"
-                                    style={{ width: '100%', justifyContent: 'center' }}
-                                >
-                                    Basic & Starter — Request New Link
-                                </button>
-                                <button
-                                    onClick={() => router.push('/insurance/forgot-password')}
-                                    style={{
-                                        width: '100%', padding: '12px 24px', borderRadius: 10,
-                                        border: '1px solid #d1d5db', background: 'white',
-                                        color: '#374151', fontSize: 15, fontWeight: 600,
-                                        cursor: 'pointer',
-                                    }}
-                                >
-                                    Premium — Request New Link
-                                </button>
-                            </div>
+                            <button
+                                onClick={() => router.push('/forgot-password')}
+                                style={{
+                                    width: '100%', padding: '12px 24px', borderRadius: 10,
+                                    border: 'none', background: '#03a9e7',
+                                    color: 'white', fontSize: 15, fontWeight: 600,
+                                    cursor: 'pointer',
+                                }}
+                            >
+                                Request New Link
+                            </button>
                         </div>
                     )}
 
@@ -252,7 +235,7 @@ function ResetPasswordInner() {
                                 Your password has been changed. You can now sign in with your new password.
                             </p>
                             <button
-                                onClick={() => router.push(redirectPath)}
+                                onClick={() => router.push('/login')}
                                 className="btn-emerald btn-lg"
                                 style={{ width: '100%', justifyContent: 'center' }}
                             >

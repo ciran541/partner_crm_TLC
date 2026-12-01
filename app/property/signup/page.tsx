@@ -93,7 +93,7 @@ function PropertySignupInner() {
                 throw new Error(data.error || 'Failed to sign up')
             }
 
-            router.push('/property/login?registered=true')
+            router.push('/login?registered=true')
         } catch (err: unknown) {
             setError(err instanceof Error ? err.message : 'Failed to sign up')
             setLoading(false)
@@ -165,7 +165,7 @@ function PropertySignupInner() {
                         </p>
                         <p style={{ fontSize: 14, color: '#64748b', marginTop: 16 }}>
                             Already have an account?{' '}
-                            <Link href="/property/login" style={{ color: '#059669', fontWeight: 700, textDecoration: 'none' }}>
+                            <Link href="/login" style={{ color: '#059669', fontWeight: 700, textDecoration: 'none' }}>
                                 Sign in
                             </Link>
                         </p>
@@ -282,7 +282,7 @@ function PropertySignupInner() {
                     <div style={{ marginTop: 24, textAlign: 'center' }}>
                         <p style={{ fontSize: 14, color: '#64748b' }}>
                             Already have an account?{' '}
-                            <Link href="/property/login" style={{ color: '#059669', fontWeight: 700, textDecoration: 'none' }}>
+                            <Link href="/login" style={{ color: '#059669', fontWeight: 700, textDecoration: 'none' }}>
                                 Sign in
                             </Link>
                         </p>

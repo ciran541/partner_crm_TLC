@@ -229,7 +229,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
             if (!active) return
 
             if (!user) {
-                router.replace('/insurance/login')
+                router.replace('/login')
                 return
             }
 
@@ -241,7 +241,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
             if (!active) return
 
             if (!profile || !canAccessInsurance(profile.role, profile.app_type)) {
-                router.replace(profile ? getSafeRoute(profile.role, profile.app_type) : '/insurance/login')
+                router.replace(profile ? getSafeRoute(profile.role, profile.app_type) : '/login')
                 return
             }
 
@@ -263,7 +263,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
 
             if (profile.status === 'disabled') {
                 await supabase.auth.signOut()
-                router.replace('/insurance/login?error=account_disabled')
+                router.replace('/login?reason=suspended')
                 return
             }
 
@@ -298,7 +298,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
         const { data: { user } } = await supabase.auth.getUser()
         if (user) removeLinkedAccount(user.id)
         await supabase.auth.signOut()
-        router.push('/insurance/login')
+        router.push('/login')
     }
 
     const renderToolLink = (item: NavItem) => {
@@ -519,11 +519,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
                             roleLabel={isAdmin ? 'Administrator' : 'Premium'}
                             avatarColor="#03a9e7"
                             onSignOut={handleSignOut}
-                            addAccountLinks={[
-                                { label: 'Add Premium login', href: '/insurance/login' },
-                                { label: 'Add Basic / Starter login', href: '/property/login?add=1' },
-                                { label: 'Add admin login', href: '/login' },
-                            ]}
+                            addAccountLinks={[{ label: 'Add another login', href: '/login?add=1' }]}
                         />
                     </div>
                     <button

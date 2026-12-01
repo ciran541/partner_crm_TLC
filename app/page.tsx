@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { Lock, Briefcase } from 'lucide-react'
+import { Lock } from 'lucide-react'
 
 export default function LandingPage() {
   return (
@@ -98,28 +98,7 @@ export default function LandingPage() {
             }}
           >
             <Lock size={18} />
-            Premium Login
-          </Link>
-
-          <Link
-            href="/property/login"
-            style={{
-              textDecoration: 'none',
-              background: '#059669',
-              color: 'white',
-              padding: '16px 32px',
-              borderRadius: '8px',
-              fontWeight: '600',
-              fontSize: '16px',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '8px',
-              transition: 'transform 0.2s',
-              border: 'none'
-            }}
-          >
-            <Briefcase size={18} />
-            Basic & Starter Login
+            Sign in
           </Link>
         </div>
       </div>

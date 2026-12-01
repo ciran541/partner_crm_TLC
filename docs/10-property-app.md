@@ -18,7 +18,7 @@ A property agent refers a client's mortgage to TLC. When the referral converts, 
 | `/property/followup` | Upcoming follow-ups |
 | `/property/notifications` | In-app notifications |
 | `/property/profile` | Profile + Google account connection |
-| `/property/login`, `/signup`, `/forgot-password` | Auth pages (excluded from the middleware gate) |
+| `/property/signup` | Invite signup (excluded from the middleware gate). Login is the shared `/login` (`/property/login` redirects there) |
 
 Admin side: `/admin/property/cases` (with `update-case` override API), `/admin/property/analytics`, `/admin/property/reminders` (inspect/trigger the reminder queue). The old `app/dashboard/*` tree is a legacy remnant of the pre-split app; `/dashboard/rates` now just redirects to the shared insurance rates page.
 

@@ -100,6 +100,18 @@ const nextConfig: NextConfig = {
     "/api/admin/insurance/bank-intelligence": ["./node_modules/@napi-rs/**", "./node_modules/pdfjs-dist/legacy/build/**"],
     "/api/admin/insurance/bank-intelligence/refresh": ["./node_modules/@napi-rs/**", "./node_modules/pdfjs-dist/legacy/build/**"],
   },
+  // One login page for every plan and for admins (/login, /forgot-password).
+  // The old per-app addresses stay alive as permanent redirects so bookmarks,
+  // iPad home-screen icons and links in old emails keep working. The query
+  // string (?registered=true, ?reason=…) is carried over automatically.
+  async redirects() {
+    return [
+      { source: "/insurance/login", destination: "/login", permanent: true },
+      { source: "/property/login", destination: "/login", permanent: true },
+      { source: "/insurance/forgot-password", destination: "/forgot-password", permanent: true },
+      { source: "/property/forgot-password", destination: "/forgot-password", permanent: true },
+    ];
+  },
   async headers() {
     return [
       {

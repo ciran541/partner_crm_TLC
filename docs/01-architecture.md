@@ -33,7 +33,7 @@ The two apps share one deployment, one login system, one database, and one compo
 
 ## Decision 3 — Security in three layers
 
-1. **Middleware** (`middleware.ts`) — authentication only: "are you logged in at all?" Unauthenticated users bounce to the right login page.
+1. **Middleware** (`middleware.ts`) — authentication only: "are you logged in at all?" Unauthenticated users bounce to `/login`, the one login page for every plan and admins.
 2. **Route guards** — authorization: layouts check client-side, API routes check server-side (`requireAdminUser()`, `requirePropertyUser()`, `canAccessInsurance()`).
 3. **Row Level Security (RLS)** — the database itself refuses to serve rows the requesting user shouldn't see, even if application code has a bug.
 
@@ -68,7 +68,7 @@ An insurance agent clicks "Send Report" on a case:
 Browser (React component, 'use client')
   │  fetch POST /api/insurance/cases/<id>/send-report
   ▼
-middleware.ts            — session exists? (else redirect to /insurance/login)
+middleware.ts            — session exists? (else redirect to /login)
   ▼
 app/api/insurance/cases/[id]/send-report/route.ts
   ├─ getServerUser()             — who is this? (401 if nobody)

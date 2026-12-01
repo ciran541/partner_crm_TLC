@@ -140,7 +140,7 @@ function CaseDetailContent() {
     const loadCase = async () => {
         setLoading(true)
         const { data: { user } } = await supabase.auth.getUser()
-        if (!user) { router.push('/insurance/login'); return }
+        if (!user) { router.push('/login'); return }
 
         const { data: profile } = await supabase
             .from('profiles').select('role').eq('id', user.id).single()

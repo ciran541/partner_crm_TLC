@@ -86,3 +86,13 @@ export function getSafeRoute(role: UserRole, appType: AppType): string {
     if (isPropertyUser(appType)) return '/property/dashboard'
     return '/insurance/dashboard'
 }
+
+/**
+ * Where a user lands right after signing in at /login (the one login page for
+ * every plan and for admins). Same as getSafeRoute(), except Basic agents start
+ * on Rates rather than the case dashboard.
+ */
+export function homeRoute(role: UserRole, appType: AppType, tier?: SubscriptionTier | null): string {
+    if (!isAdmin(role) && hasPropertyPremium(role, appType, tier)) return '/property/rates'
+    return getSafeRoute(role, appType)
+}
