@@ -7,7 +7,7 @@ import Spinner from '@/components/shared/Spinner'
 
 // Wraps every premium-tier property page. Redirects non-premium agents back
 // to the dashboard instead of rendering — mirrors the canAccessInsurance
-// client-side guard pattern already used by app/insurance/dashboard/layout.tsx.
+// client-side guard pattern already used by app/premium/(app)/layout.tsx.
 export default function PropertyPremiumGate({ children }: { children: ReactNode }) {
     const router = useRouter()
     const { loading, isPremium } = usePropertyProfile()

@@ -101,7 +101,7 @@ export async function processInsuranceFollowUps(): Promise<InsuranceFollowUpResu
                         'Lock-In End Date': lockInEnd ?? undefined,
                         'Follow-Up Date': c.follow_up_date ?? undefined,
                         'Pipeline Stage': c.stage ?? undefined,
-                        'Case URL': `${process.env.NEXT_PUBLIC_APP_URL}/insurance/dashboard/cases/${c.id}`,
+                        'Case URL': `${process.env.NEXT_PUBLIC_APP_URL}/premium/cases/${c.id}`,
                     },
                 })
                 if (r.ok) { result.privyrSent++; delivered = true }

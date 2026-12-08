@@ -223,7 +223,7 @@ export async function POST(request: Request) {
     if (row.follow_up_date) {
         await syncInsuranceFollowUp(
             auth.userId, data.id, 'upsert', row.follow_up_date,
-            result.value.client_name, `${APP_URL}/insurance/dashboard/cases/${data.id}`, result.value.client_mobile,
+            result.value.client_name, `${APP_URL}/premium/cases/${data.id}`, result.value.client_mobile,
         ).catch(err => console.error('[Calendar sync] new case:', err))
     }
 

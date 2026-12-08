@@ -43,7 +43,7 @@ export function invitePlanName(invite: { app_type: string; subscription_tier?: s
 
 /** Where the invitee completes signup — each app keeps its own signup page. */
 export function inviteSignupPath(appType: string): string {
-    return appType === 'property' ? '/property/signup' : '/insurance/signup'
+    return appType === 'property' ? '/property/signup' : '/premium/signup'
 }
 
 export type InviteRejectReason = 'not_found' | 'wrong_app' | 'used_or_revoked' | 'expired'

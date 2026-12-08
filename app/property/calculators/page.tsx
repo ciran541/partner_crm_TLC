@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { Calculator, TrendingDown, Users, Receipt, Building2, BarChart3 } from 'lucide-react'
 import PropertyPremiumGate from '@/components/property/PropertyPremiumGate'
 
-// Premium-tier feature — property-branded subset of app/insurance/dashboard/calculators/page.tsx.
+// Premium-tier feature — property-branded subset of app/premium/(app)/calculators/page.tsx.
 // Only the four calculators agreed for the premium tier (Affordability covers
 // both the forward and reverse tools, matching the insurance app's own split).
 const CALCULATORS: { name: string; description: string; href: string; icon: React.ElementType }[] = [

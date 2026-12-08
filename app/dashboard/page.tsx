@@ -1,5 +1,5 @@
 import { redirect } from 'next/navigation'
 
 export default function LegacyDashboardRedirect() {
-    redirect('/insurance/dashboard')
+    redirect('/premium')
 }

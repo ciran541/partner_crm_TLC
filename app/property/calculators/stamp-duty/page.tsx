@@ -9,7 +9,7 @@ import { computeBsdBreakdown, absdRate, worstResidency, type Residency } from '@
 import PropertyPremiumGate from '@/components/property/PropertyPremiumGate'
 
 // Premium-tier feature — property-branded port of
-// app/insurance/dashboard/calculators/stamp-duty/page.tsx. BSD tiers + ABSD
+// app/premium/(app)/calculators/stamp-duty/page.tsx. BSD tiers + ABSD
 // rate ladder come from lib/insurance/stampDuty.ts — the same source the
 // insurance purchase/decoupling workflow engines compute from, so this
 // calculator can never disagree with them.

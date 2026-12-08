@@ -7,7 +7,7 @@ The big picture: what this system is, the five structural decisions that shape i
 One Next.js application serving **two separate businesses** for two separate user groups who never see each other's data:
 
 - **Property Agent CRM** (`/property/*`) — property agents log referral cases, track commissions, upload documents, get follow-up reminders.
-- **Insurance CRM** (`/insurance/*`) — insurance agents run mortgage advisory workflows (refinancing, purchase, decoupling, equity loans), compare live bank rates, search a knowledge base, and read curated market intelligence.
+- **Insurance CRM** (`/premium/*`, was `/insurance/*`) — insurance agents run mortgage advisory workflows (refinancing, purchase, decoupling, equity loans), compare live bank rates, search a knowledge base, and read curated market intelligence.
 - **Shared admin area** (`/admin/*`) — user management, analytics, and content curation for both apps.
 
 ## Decision 1 — One codebase, two products (multi-tenancy)

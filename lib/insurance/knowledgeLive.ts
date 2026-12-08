@@ -193,7 +193,7 @@ export function ratesReply(packages: MortgagePackage[], question: string, sora: 
             ...(floats && sora ? [`Floating rates use SORA on ${niceDate(sora.value_date)} and move with it. 1M/3M SORA uses the lower one.`] : []),
             ...(priority ? [] : ['Packages only for priority banking clients are left out.']),
         ] : [`The HUB has no matching package${banks.length ? ` from ${banks.join(' or ')}` : ''}. Try another filter.`],
-        href: '/insurance/dashboard/rates', hrefLabel: 'See all packages',
+        href: '/premium/rates', hrefLabel: 'See all packages',
     }
 }
 
@@ -216,7 +216,7 @@ export function soraReply(s: SoraRates, question: string, staleAfterDays = SORA_
     const shown = asked.length ? asked : all.filter(x => !('onlyIfAsked' in x))
     return {
         kind: 'sora', title: asked.length === 1 ? asked[0].short : 'SORA', asOf: niceDate(s.value_date),
-        href: '/insurance/dashboard/rates', hrefLabel: asked.length ? 'All SORA rates' : 'Open Rates',
+        href: '/premium/rates', hrefLabel: asked.length ? 'All SORA rates' : 'Open Rates',
         stats: shown.map(({ label, value }) => ({ label, value })),
         warning: isSoraStale(s.value_date, staleAfterDays) ? `This figure is more than ${staleAfterDays} day${staleAfterDays === 1 ? '' : 's'} old. Check MAS before quoting.` : null,
         notes: ['Source: MAS.'],
@@ -237,7 +237,7 @@ export async function runLive(kind: LiveKind, question: string, staleAfterDays =
     const open = (await loadPromotions()).filter(p => p.status === 'published' && isActive(p) && isBank(p, banks))
     return {
         kind, title: open.length ? `${banks.join(' and ') || 'Bank'} promotions open today` : `No ${banks.join(' or ') || 'bank'} promotions are open today`, asOf: niceDate(todaySgt()),
-        href: '/insurance/dashboard/rates', hrefLabel: 'Open Rates',
+        href: '/premium/rates', hrefLabel: 'Open Rates',
         rows: open.map(p => ({
             title: p.bank, subtitle: p.title, facts: [],
             warn: p.audience === 'agent' ? 'Agent only. Do not show clients.' : undefined,

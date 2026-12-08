@@ -11,7 +11,7 @@ import { CURRENT_TERMS_VERSION, CURRENT_PRIVACY_VERSION } from '@/lib/legal/cons
 
 type TokenState = 'checking' | 'invalid' | 'valid'
 
-// Invite-only (Basic / Starter) — mirrors /insurance/signup. No token, no form.
+// Invite-only (Basic / Starter) — mirrors /premium/signup. No token, no form.
 function PropertySignupInner() {
     const router = useRouter()
     const searchParams = useSearchParams()

@@ -136,7 +136,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
     if (saved.follow_up_date !== before.follow_up_date || saved.client_name !== before.client_name) {
         await syncInsuranceFollowUp(
             saved.created_by, id, saved.follow_up_date ? 'upsert' : 'delete', saved.follow_up_date ?? null, saved.client_name,
-            `${process.env.NEXT_PUBLIC_APP_URL ?? 'http://localhost:3000'}/insurance/dashboard/cases/${id}`, saved.client_mobile,
+            `${process.env.NEXT_PUBLIC_APP_URL ?? 'http://localhost:3000'}/premium/cases/${id}`, saved.client_mobile,
         ).catch(err => console.error('[Calendar sync] admin edit:', err))
     }
     return NextResponse.json(saved)

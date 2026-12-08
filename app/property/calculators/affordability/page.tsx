@@ -9,7 +9,7 @@ import { formatMoneyInput } from '@/lib/utils/formatCurrency'
 import PropertyPremiumGate from '@/components/property/PropertyPremiumGate'
 
 // Premium-tier feature — property-branded port of
-// app/insurance/dashboard/calculators/affordability/page.tsx ("Reverse
+// app/premium/(app)/calculators/affordability/page.tsx ("Reverse
 // Affordability" — loan → minimum income needed). TDSR/MSR limits come from
 // lib/insurance/loanCalc.ts.
 

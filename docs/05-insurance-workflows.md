@@ -10,7 +10,7 @@ An insurance case (`cases` table) has a `case_type` — **Refinancing**, **Purch
 
 | Piece | File(s) |
 |-------|---------|
-| Workflow page (per case) | `app/insurance/dashboard/cases/[id]/workflow/page.tsx` |
+| Workflow page (per case) | `app/premium/(app)/cases/[id]/workflow/page.tsx` |
 | Step UIs | `components/insurance/workflow/` — `RefinancingWorkflow.tsx` etc., built on shared primitives in `WorkflowStep.tsx` |
 | Typed answer shapes | `lib/types/workflow.ts` — `RefinancingWorkflow`, `PurchaseWorkflow`, `DecoupleWorkflow`, `EquityLoanWorkflow` interfaces + `getRefinancingWorkflow()`-style safe accessors + flag computation helpers |
 | Calculation engines (pure) | `lib/insurance/refiCalc.ts`, `purchaseCalc.ts`, `decoupleCalc.ts` |
@@ -40,7 +40,7 @@ These numbers go in front of real clients, so each lives in exactly **one** modu
 
 ## Pipeline stages and closure
 
-Cases move through pipeline stages (`stage` column; pipeline board at `/insurance/dashboard/pipeline`). Two stages are special:
+Cases move through pipeline stages (`stage` column; pipeline board at `/premium/pipeline`). Two stages are special:
 
 - **Closed Won** and **Closed Lost** cannot be set directly — the case detail page intercepts them with modals requiring closure data (package details, rates, commission info → `closed_won_data` JSONB; or a loss reason → `closed_lost_reason`/`closed_lost_notes`). A closed case without closure data would be useless for the earnings/analytics views built on it (`lib/insurance/closedWon.ts`, `commission.ts`, earnings pages).
 
@@ -48,7 +48,7 @@ Each case also carries follow-up dates (with optional Google Calendar sync via `
 
 ## Standalone calculators
 
-`/insurance/dashboard/calculators/*` (affordability, amortization, BUC progressive payments, partial repayment, stamp duty, TDSR) are thin pages over the same `lib/insurance/` engines — `amortCalc.ts`, `partialRepaymentCalc.ts`, `stampDuty.ts`, `loanCalc.ts`. Same numbers as the workflows, guaranteed, because it's the same code.
+`/premium/calculators/*` (affordability, amortization, BUC progressive payments, partial repayment, stamp duty, TDSR) are thin pages over the same `lib/insurance/` engines — `amortCalc.ts`, `partialRepaymentCalc.ts`, `stampDuty.ts`, `loanCalc.ts`. Same numbers as the workflows, guaranteed, because it's the same code.
 
 ## Adding a question to a workflow (worked recipe)
 

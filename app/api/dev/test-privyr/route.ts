@@ -43,7 +43,7 @@ export async function GET(request: Request) {
             'Lock-In Period (Years)': 2,
             'Outstanding Loan (SGD)': 500000,
             'Follow-Up Date':       today,
-            'Case URL':             `${process.env.NEXT_PUBLIC_APP_URL}/insurance/dashboard/cases/TEST-CASE-ID`,
+            'Case URL':             `${process.env.NEXT_PUBLIC_APP_URL}/premium/cases/TEST-CASE-ID`,
         },
     })
 

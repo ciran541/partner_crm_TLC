@@ -8,7 +8,7 @@ Supabase Auth handles identity (passwords, sessions, cookies). The shared `profi
 
 ## Layer 1 — Middleware ([middleware.ts](../middleware.ts))
 
-Runs at the edge on every `/property/*` and `/insurance/*` **page** navigation (its matcher excludes `/api` and static assets). It does exactly three cheap things:
+Runs at the edge on every `/property/*` and `/premium/*` **page** navigation (its matcher excludes `/api` and static assets). It does exactly three cheap things:
 
 1. **Refreshes the Supabase session cookie** (and carries rotated cookies onto redirects — a subtle bug fix documented in the file: lose those and a browser gets stuck with a dead refresh token).
 2. **Bounces unauthenticated visitors** to `/login`, the one login page for every plan and admins (it routes each user to their own app after sign-in). Signup pages are excluded from the gate; `/login` and `/forgot-password` are outside it.

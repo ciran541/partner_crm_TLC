@@ -12,7 +12,7 @@ import { computeAmortization, type AmortRow } from '@/lib/insurance/amortCalc'
 import PropertyPremiumGate from '@/components/property/PropertyPremiumGate'
 
 // Premium-tier feature — property-branded port of
-// app/insurance/dashboard/calculators/amortization/page.tsx. The two pages are
+// app/premium/(app)/calculators/amortization/page.tsx. The two pages are
 // kept identical apart from branding, the back link and this gate; the shared
 // amortization math lives in lib/insurance/amortCalc.ts, which both import.
 

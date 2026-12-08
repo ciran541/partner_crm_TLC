@@ -110,6 +110,15 @@ const nextConfig: NextConfig = {
       { source: "/property/login", destination: "/login", permanent: true },
       { source: "/insurance/forgot-password", destination: "/forgot-password", permanent: true },
       { source: "/property/forgot-password", destination: "/forgot-password", permanent: true },
+      // Premium's pages moved from /insurance/dashboard/* to /premium/* (2026-12-03,
+      // visible address only: API routes, DB values and admin URLs keep "insurance").
+      // These keep old links alive: Privyr "Case URL"s already sent, bookmarks,
+      // iPad home-screen icons, invite links (/insurance/signup?token=…) still
+      // in inboxes. First match wins, so the login lines above stay ahead.
+      { source: "/insurance", destination: "/premium", permanent: true },
+      { source: "/insurance/dashboard", destination: "/premium", permanent: true },
+      { source: "/insurance/dashboard/:path*", destination: "/premium/:path*", permanent: true },
+      { source: "/insurance/:path*", destination: "/premium/:path*", permanent: true },
     ];
   },
   async headers() {

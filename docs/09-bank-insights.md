@@ -1,6 +1,6 @@
 # 09 – Banks' Insights
 
-Auto-discovered bank "house view" research (monthly/quarterly/semi-annual flagship reports from six banks), comprehensively summarized by AI, reviewed by an admin, then published to agents grouped by month. A top-level tab (`/insurance/dashboard/bank-intelligence`), deliberately separate from Resources — banks' own research is a different kind of content from news/rates data.
+Auto-discovered bank "house view" research (monthly/quarterly/semi-annual flagship reports from six banks), comprehensively summarized by AI, reviewed by an admin, then published to agents grouped by month. A top-level tab (`/premium/bank-intelligence`), deliberately separate from Resources — banks' own research is a different kind of content from news/rates data.
 
 Table: `bank_intelligence_reports`. Logic: `lib/insurance/bankIntelligence.ts`. Source config: `BANK_SOURCES` in `lib/types/bankIntelligence.ts`. Admin console: `/admin/insurance/bank-intelligence` (`BankIntelligenceAdminView.tsx`).
 

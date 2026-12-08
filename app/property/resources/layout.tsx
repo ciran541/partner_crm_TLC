@@ -7,7 +7,7 @@ import { BarChart2 } from 'lucide-react'
 import PropertyPremiumGate from '@/components/property/PropertyPremiumGate'
 
 // Premium-tier feature — property-branded port of
-// app/insurance/dashboard/resources/layout.tsx, all four tabs.
+// app/premium/(app)/resources/layout.tsx, all four tabs.
 const TABS = [
     { label: 'SORA / FFR Trend',   href: '/property/resources/rates' },
     { label: 'Domestic Rates',     href: '/property/resources/domestic' },

@@ -18,7 +18,7 @@ export async function GET(request: Request) {
     const state = searchParams.get('state') === 'insurance' ? 'insurance' : 'property'
 
     const profileUrl = state === 'insurance'
-        ? `${APP_URL}/insurance/dashboard/profile`
+        ? `${APP_URL}/premium/profile`
         : `${APP_URL}/property/profile`
 
     // Any authenticated user may connect their OWN calendar; the token is stored

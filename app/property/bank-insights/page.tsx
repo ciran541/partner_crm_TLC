@@ -9,7 +9,7 @@ import { BANK_SOURCES, type BankIntelligenceReport } from '@/lib/types/bankIntel
 import PropertyPremiumGate from '@/components/property/PropertyPremiumGate'
 
 // Premium-tier feature — property-branded port of
-// app/insurance/dashboard/bank-intelligence/page.tsx. Reuses BankReportCard
+// app/premium/(app)/bank-intelligence/page.tsx. Reuses BankReportCard
 // as-is (already permits property agents server-side via
 // app/api/insurance/bank-intelligence/route.ts).
 

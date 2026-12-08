@@ -38,7 +38,7 @@ const internalNavItems = [
 ]
 
 // Premium-only — shown first, matching the Tools/Internal split already used
-// by app/insurance/dashboard/layout.tsx.
+// by app/premium/(app)/layout.tsx.
 const toolsNavItems = [
     { name: 'Rates', href: '/property/rates', icon: Percent },
     { name: 'Calculators', href: '/property/calculators', icon: Calculator },
@@ -55,7 +55,7 @@ export default function PropertyLayout({ children }: { children: ReactNode }) {
         loading: true, role: null, appType: null, tier: null, isPremium: false,
     })
     // Collapsed by default — mirrors the "Internal — back-of-house section"
-    // default in app/insurance/dashboard/layout.tsx.
+    // default in app/premium/(app)/layout.tsx.
     const [internalOpen, setInternalOpen] = useState(false)
 
     // Signup renders without the app shell. (Login is the shared /login page.)

@@ -6,9 +6,9 @@ What every folder is for, and the one Next.js idea you need first.
 
 In Next.js's App Router, the folder structure under `app/` **is** the routing table — there is no separate router config:
 
-- A folder containing `page.tsx` renders a page at that URL. `app/insurance/dashboard/pipeline/page.tsx` → `yoursite.com/insurance/dashboard/pipeline`.
+- A folder containing `page.tsx` renders a page at that URL. `app/premium/(app)/pipeline/page.tsx` → `yoursite.com/insurance/dashboard/pipeline`.
 - A folder containing `route.ts` is an API endpoint (no UI). `app/api/insurance/rates/route.ts` → `GET/POST yoursite.com/api/insurance/rates`. The exported function names (`GET`, `POST`, `PATCH`, `DELETE`) are the HTTP verbs it accepts.
-- A folder named in square brackets is a placeholder. `app/insurance/dashboard/cases/[id]/page.tsx` matches `/insurance/dashboard/cases/<any-case-id>`; the code receives `id` as a parameter.
+- A folder named in square brackets is a placeholder. `app/premium/(app)/cases/[id]/page.tsx` matches `/premium/cases/<any-case-id>`; the code receives `id` as a parameter.
 - A `layout.tsx` wraps every page beneath it — this is where each app's sidebar and client-side authorization check live.
 
 ## Top level

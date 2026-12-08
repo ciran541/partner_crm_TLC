@@ -1,5 +1,5 @@
 // Shared package-filtering logic — the SINGLE source of truth used by both the
-// Rates browse page (app/insurance/dashboard/rates/page.tsx) and the workflow
+// Rates browse page (app/premium/(app)/rates/page.tsx) and the workflow
 // Step-4 recommenders (rateRecommend.ts / purchaseRecommend.ts). Keeping these
 // here means a client seen inside a workflow is filtered identically to what an
 // agent would see browsing the Rates page for the same loan / property / priority.

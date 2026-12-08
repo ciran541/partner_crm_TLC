@@ -39,7 +39,7 @@ export default function ConsentRenewPage() {
     const accent = isInsurance ? '#03a9e7' : '#059669'
     const terms = isInsurance ? insuranceTerms : propertyTerms
     const privacy = isInsurance ? insurancePrivacy : propertyPrivacy
-    const dashboardPath = isInsurance ? '/insurance/dashboard' : '/property/dashboard'
+    const dashboardPath = isInsurance ? '/premium' : '/property/dashboard'
     const allAgreed = termsAccepted && privacyAccepted
 
     const handleContinue = async () => {

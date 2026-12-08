@@ -112,7 +112,7 @@ function useOpenBankers(enabled: boolean, agent?: string): (Banker & { cases: nu
     return list
 }
 
-export default function TrackBoard({ search, searchBar, agent, readOnly, hrefFor = id => `/insurance/dashboard/cases/${id}` }: {
+export default function TrackBoard({ search, searchBar, agent, readOnly, hrefFor = id => `/premium/cases/${id}` }: {
     search: string
     /** The page's search box, drawn on the same row as the board's filters. */
     searchBar?: ReactNode

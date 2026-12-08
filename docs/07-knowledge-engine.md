@@ -5,7 +5,7 @@ An admin-curated knowledge base (`knowledge_articles`) that agents query through
 ## The shape of the feature
 
 - **Admins** write/edit articles at `/admin/insurance/knowledge` (create/update auto-embeds; `/api/admin/knowledge/reindex` backfills embeddings).
-- **Agents** get two doors at `/insurance/dashboard/knowledge`:
+- **Agents** get two doors at `/premium/knowledge`:
   - **Search** — relevant article cards (`/api/insurance/knowledge/search`).
   - **Ask** — a natural-language question answered *only* from retrieved articles (`/api/insurance/knowledge/ask`, UI: `components/insurance/knowledge/KnowledgeAsk.tsx`).
 - Agents can never list the whole repository — access is search/contextual only, via guarded server routes (the table has RLS on with no client policies).

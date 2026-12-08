@@ -84,7 +84,7 @@ export function accountLabel(role: UserRole | null | undefined, appType: AppType
 export function getSafeRoute(role: UserRole, appType: AppType): string {
     if (isAdmin(role)) return '/admin'
     if (isPropertyUser(appType)) return '/property/dashboard'
-    return '/insurance/dashboard'
+    return '/premium'
 }
 
 /**

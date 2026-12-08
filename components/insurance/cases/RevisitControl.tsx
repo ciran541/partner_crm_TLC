@@ -22,7 +22,7 @@ const fmt = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en
 export default function RevisitControl({ caseData, childId, casePath }: {
     caseData: Case
     childId: string | null
-    /** Where a case lives, e.g. id => `/insurance/dashboard/cases/${id}` */
+    /** Where a case lives, e.g. id => `/premium/cases/${id}` */
     casePath: (id: string) => string
 }) {
     const router = useRouter()

@@ -63,7 +63,7 @@ export async function POST(request: Request) {
         }
         updated++
         await syncInsuranceFollowUp(c.created_by, c.id, 'upsert', follow_up_date, c.client_name,
-            `${APP_URL}/insurance/dashboard/cases/${c.id}`, c.client_mobile)
+            `${APP_URL}/premium/cases/${c.id}`, c.client_mobile)
             .catch(e => console.error('[Calendar sync] bulk follow-up:', e))
     }
     for (let i = 0; i < (rows ?? []).length; i += 5) await Promise.all(rows!.slice(i, i + 5).map(one))

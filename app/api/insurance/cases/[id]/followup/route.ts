@@ -132,7 +132,7 @@ export async function PATCH(
         date ? 'upsert' : 'delete',
         date,
         existing.client_name,
-        `${APP_URL}/insurance/dashboard/cases/${id}`,
+        `${APP_URL}/premium/cases/${id}`,
         existing.client_mobile,
     ).catch(err => console.error('[Calendar sync] insurance followup:', err))
 

@@ -4,10 +4,10 @@ import { canAccessAdmin, getSafeRoute } from '@/lib/permissions'
 import type { AppType, UserRole } from '@/lib/types/shared'
 
 /**
- * Edge auth gate + session refresh for the property and insurance apps and
+ * Edge auth gate + session refresh for the Premium (/premium) and property apps and
  * the /admin console.
  *
- * Runs on /property/*, /insurance/* and /admin/* page navigations (the matcher
+ * Runs on /property/*, /premium/* and /admin/* page navigations (the matcher
  * excludes /api, static assets and _next). It refreshes the Supabase session
  * cookie and bounces unauthenticated visitors to /login (the one login page),
  * and logged-in non-admins away from /admin — so the
@@ -85,8 +85,9 @@ export async function middleware(request: NextRequest) {
     // user to their own home (homeRoute()). Signup stays per app because the
     // invite decides the plan. The old /insurance/login and /property/login
     // addresses are redirects in next.config.ts and never reach this code.
-    const isAuthPage = pathname === '/insurance/signup' || pathname === '/property/signup'
-    const isProtected = isAdminPath || pathname.startsWith('/property/') || pathname.startsWith('/insurance/')
+    const isAuthPage = pathname === '/premium/signup' || pathname === '/property/signup'
+    const isProtected = isAdminPath || pathname.startsWith('/property/')
+        || pathname === '/premium' || pathname.startsWith('/premium/')
 
     if (!user) {
         if (isProtected && !isAuthPage) {
@@ -124,5 +125,5 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-    matcher: ['/property/:path*', '/insurance/:path*', '/admin/:path*'],
+    matcher: ['/property/:path*', '/premium/:path*', '/admin/:path*'],
 }

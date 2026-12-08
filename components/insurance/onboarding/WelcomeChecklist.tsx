@@ -29,8 +29,8 @@ export default function WelcomeChecklist() {
     if (onboarding.profile_completed && onboarding.tour_completed) return null
 
     const items = [
-        { label: 'Complete your profile', done: !!onboarding.profile_completed, href: '/insurance/onboarding?step=profile' },
-        { label: 'Take the product tour', done: !!onboarding.tour_completed, href: '/insurance/onboarding?step=tour' },
+        { label: 'Complete your profile', done: !!onboarding.profile_completed, href: '/premium/onboarding?step=profile' },
+        { label: 'Take the product tour', done: !!onboarding.tour_completed, href: '/premium/onboarding?step=tour' },
     ]
 
     const dismiss = async () => {

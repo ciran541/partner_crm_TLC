@@ -12,7 +12,7 @@ import MaxPurchaseBreakdown from '@/components/shared/MaxPurchaseBreakdown'
 import PropertyPremiumGate from '@/components/property/PropertyPremiumGate'
 
 // Premium-tier feature — property-branded port of
-// app/insurance/dashboard/calculators/tdsr/page.tsx ("Affordability" — the
+// app/premium/(app)/calculators/tdsr/page.tsx ("Affordability" — the
 // forward direction: income → max loan). TDSR/MSR limits and the IWAA engine
 // come from lib/insurance/loanCalc.ts, the same source the insurance
 // purchase workflow computes from.

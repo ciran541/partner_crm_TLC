@@ -9,7 +9,7 @@ import type { SoraRates } from '@/lib/insurance/sora'
 import PropertyPremiumGate from '@/components/property/PropertyPremiumGate'
 
 // Premium-tier feature — property-branded port of
-// app/insurance/dashboard/calculators/buc/page.tsx. No shared lib/ module
+// app/premium/(app)/calculators/buc/page.tsx. No shared lib/ module
 // exists for BUC progressive-payment math (it's page-local in the insurance
 // version too), so this is a direct port of that local logic.
 
@@ -103,6 +103,9 @@ function fmt(n: number): string {
 }
 
 const inp = 'px-3 py-2.5 text-sm rounded-lg border border-slate-200 outline-none focus:border-[#059669] focus:ring-2 focus:ring-[#059669]/10 bg-white transition-colors w-full'
+
+// Loan Amount quick-fill buttons: % of the purchase price
+const LTV_PRESETS = [75, 55] as const
 
 function moneyChange(setter: (v: string) => void) {
     return (e: React.ChangeEvent<HTMLInputElement>) => setter(formatMoneyInput(e.target.value))
@@ -243,10 +246,33 @@ function BUCCalculator() {
 
                             {/* Loan amount */}
                             <div>
-                                <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">
-                                    Loan Amount
-                                    <span className="ml-1.5 font-normal text-slate-400 normal-case tracking-normal">(max 75%)</span>
-                                </label>
+                                <div className="flex items-center justify-between gap-2 mb-2">
+                                    <label className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
+                                        Loan Amount
+                                    </label>
+                                    <div className="flex items-center gap-1">
+                                        {LTV_PRESETS.map(pct => {
+                                            const value = Math.floor(price * pct / 100)
+                                            const active = price > 0 && loan === value
+                                            return (
+                                                <button
+                                                    key={pct}
+                                                    type="button"
+                                                    disabled={price <= 0}
+                                                    onClick={() => setLoanAmount(value.toLocaleString('en-SG'))}
+                                                    title={price > 0 ? `${pct}% of purchase price = $${fmt(value)}` : 'Enter the purchase price first'}
+                                                    className={`px-2 py-0.5 rounded-md border text-[11px] font-semibold transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
+                                                        active
+                                                            ? 'bg-[#052d4a] border-[#052d4a] text-white'
+                                                            : 'bg-white border-slate-200 text-slate-500 hover:bg-slate-50'
+                                                    }`}
+                                                >
+                                                    {pct}%
+                                                </button>
+                                            )
+                                        })}
+                                    </div>
+                                </div>
                                 <div className="relative">
                                     <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm font-semibold text-slate-400">$</span>
                                     <input

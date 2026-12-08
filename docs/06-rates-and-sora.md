@@ -18,7 +18,7 @@ Because the schedule is data rather than free text, packages are filterable/sort
 
 ## The Rates page
 
-`app/insurance/dashboard/rates/page.tsx` — shared by both apps (the property `/dashboard/rates` route redirects here).
+`app/premium/(app)/rates/page.tsx` — shared by both apps (the property `/dashboard/rates` route redirects here).
 
 - **Agents:** browse + filter published packages.
 - **Admins:** additionally create / edit / duplicate / delete, and see drafts. Editor: `components/insurance/rates/RatePackageEditorModal.tsx` (year-by-year builder: fixed % or floating reference + spread).
@@ -65,4 +65,4 @@ UI: `RefiPackages.tsx` / `PurchasePackages.tsx` show the ranked list. Packages t
 
 ## Related resources
 
-Domestic rates charts (`domestic_rates`, `lib/insurance/domesticRates.ts`) and the US Fed funds chart (`fedRate.ts`, FRED API) live under `/insurance/dashboard/resources/domestic` — display-only market context, separate from the computable packages above.
+Domestic rates charts (`domestic_rates`, `lib/insurance/domesticRates.ts`) and the US Fed funds chart (`fedRate.ts`, FRED API) live under `/premium/resources/domestic` — display-only market context, separate from the computable packages above.

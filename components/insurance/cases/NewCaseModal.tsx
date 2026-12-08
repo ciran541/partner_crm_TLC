@@ -216,7 +216,7 @@ export default function NewCaseModal({ onClose, onCreated }: {
                         <div className="space-y-1.5">
                             <p>You already have a case with this mobile{duplicate.name ? ` (${duplicate.name})` : ''}.</p>
                             <div className="flex gap-3">
-                                <Link href={`/insurance/dashboard/cases/${duplicate.id}`} className="font-bold underline">Open it</Link>
+                                <Link href={`/premium/cases/${duplicate.id}`} className="font-bold underline">Open it</Link>
                                 <button type="button" onClick={() => save(false, true)} className="font-bold underline">Create a new case anyway</button>
                             </div>
                         </div>

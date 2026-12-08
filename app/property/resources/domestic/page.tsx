@@ -6,7 +6,7 @@ import Spinner from '@/components/shared/Spinner'
 import { FIELD_CONFIG, FieldConfig } from '@/lib/insurance/domesticRates'
 
 // Premium-tier feature — property-branded port of
-// app/insurance/dashboard/resources/domestic/page.tsx ("Domestic Rates").
+// app/premium/(app)/resources/domestic/page.tsx ("Domestic Rates").
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 type Row = Record<string, number | string | null>

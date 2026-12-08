@@ -4,7 +4,7 @@ Two auto-curated feeds under the insurance Resources area: mortgage-relevant new
 
 ## Mortgage News
 
-Agent feed: `/insurance/dashboard/resources/news`. Table: `mortgage_news_articles`. Logic: `lib/insurance/news.ts`. Admin console: `/admin/insurance/news` (`NewsAdminView.tsx`).
+Agent feed: `/premium/resources/news`. Table: `mortgage_news_articles`. Logic: `lib/insurance/news.ts`. Admin console: `/admin/insurance/news` (`NewsAdminView.tsx`).
 
 ### Sources (each verified live, not assumed)
 
@@ -39,7 +39,7 @@ Checked directly rather than assumed: SPH's and the statutory boards' written te
 
 ## Economic Calendar
 
-Agent view: `/insurance/dashboard/resources/calendar` (impact stars, countdown badges). Table: `economic_calendar_events`. Logic: `lib/insurance/economicCalendar.ts`. Admin console: `/admin/insurance/calendar` (`CalendarAdminView.tsx`).
+Agent view: `/premium/resources/calendar` (impact stars, countdown badges). Table: `economic_calendar_events`. Logic: `lib/insurance/economicCalendar.ts`. Admin console: `/admin/insurance/calendar` (`CalendarAdminView.tsx`).
 
 Three event types, three sourcing paths into one table:
 

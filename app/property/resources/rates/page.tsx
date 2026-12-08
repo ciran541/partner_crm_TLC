@@ -8,7 +8,7 @@ import {
 import Spinner from '@/components/shared/Spinner'
 
 // Premium-tier feature — property-branded port of
-// app/insurance/dashboard/resources/rates/page.tsx ("SORA / FFR Trend").
+// app/premium/(app)/resources/rates/page.tsx ("SORA / FFR Trend").
 // Chart series colors are a data-viz palette, not app branding, so nothing
 // here needed retheming — reused near-verbatim.
 
