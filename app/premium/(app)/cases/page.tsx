@@ -145,7 +145,7 @@ function CasesList() {
     // the current page would move as you scroll — so only the ceiling (today) is
     // constrained now. The server applies the real filter either way.
     const { today, thisMonth } = useMemo(() => {
-        const todayStr = new Date().toISOString().slice(0, 10)
+        const todayStr = todaySgt()   // not UTC: before 8am SGT that's yesterday (audit X.2)
         return { today: todayStr, thisMonth: todayStr.slice(0, 7) }
     }, [])
 

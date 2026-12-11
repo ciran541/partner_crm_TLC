@@ -23,7 +23,7 @@ export default function ResourcesLayout({ children }: { children: ReactNode }) {
                     <BarChart2 size={22} className="text-[#03a9e7]" />
                     <h1 className="text-2xl font-bold text-[#052d4a]">Resources</h1>
                 </div>
-                <p className="text-sm text-slate-500 ml-[30px]">
+                <p className="text-sm text-slate-500 ml-7.5">
                     Market data and MAS interest rate reference tools
                 </p>
             </div>

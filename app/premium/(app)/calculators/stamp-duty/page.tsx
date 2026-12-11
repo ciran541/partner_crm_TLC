@@ -5,7 +5,7 @@ import { CalculatorDraftScope, CalculatorResetButton, useCalcDraft } from '@/lib
 import Link from 'next/link'
 import { ArrowLeft, Receipt, Minus, Plus } from 'lucide-react'
 import { formatMoneyInput } from '@/lib/utils/formatCurrency'
-import { computeBsdBreakdown, absdRate, worstResidency, type Residency } from '@/lib/insurance/stampDuty'
+import { computeBsdBreakdown, absdForBuyers, type Residency } from '@/lib/insurance/stampDuty'
 
 // BSD tiers + ABSD rate ladder come from lib/insurance/stampDuty.ts — the same
 // source the purchase and decoupling workflow engines compute from, so this
@@ -28,32 +28,13 @@ function computeABSD(
     partnerStatus: Status,
     existingCount: number,
 ): { rate: number; amount: number } {
-    let rate = 0
-    const count = countFor(existingCount)
-
-    if (purchaseType === 'single') {
-        rate = absdRate(toResidency(yourStatus), count)
-    } else if (purchaseType === 'jointMarried') {
-        // SC + PR/Foreigner married couple: first-property remission applies
-        const mixedWithSC =
-            (yourStatus === 'sc' && partnerStatus !== 'sc') ||
-            (partnerStatus === 'sc' && yourStatus !== 'sc')
-
-        if (mixedWithSC) {
-            if (existingCount === 0) {
-                rate = 0   // remission — treated as SC first property
-            } else {
-                const hasForeigner = yourStatus === 'foreigner' || partnerStatus === 'foreigner'
-                rate = hasForeigner ? absdRate('foreigner', count) : absdRate('pr', count)
-            }
-        } else {
-            rate = absdRate(worstResidency([toResidency(yourStatus), toResidency(partnerStatus)]), count)
-        }
-    } else {
-        // Joint (not married) — worst status applies
-        rate = absdRate(worstResidency([toResidency(yourStatus), toResidency(partnerStatus)]), count)
-    }
-
+    // Joint-buyer rules (highest rate; married-couple remission on the first
+    // home only) come from stampDuty.ts, shared with the Purchase workflow.
+    const { rate } = absdForBuyers({
+        residencies: purchaseType === 'single' ? [toResidency(yourStatus)] : [toResidency(yourStatus), toResidency(partnerStatus)],
+        married: purchaseType === 'jointMarried',
+        propertyCount: countFor(existingCount),
+    })
     return { rate, amount: Math.round(value * rate) }
 }
 

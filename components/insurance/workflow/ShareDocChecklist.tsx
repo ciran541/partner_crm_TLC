@@ -78,7 +78,7 @@ export default function ShareDocChecklist({ caseId, clientName, clientEmail }: P
             </button>
 
             {open && (
-                <div className="fixed inset-0 z-[80] bg-[#052d4a]/40 backdrop-blur-sm flex items-center justify-center p-4"
+                <div className="fixed inset-0 z-80 bg-[#052d4a]/40 backdrop-blur-sm flex items-center justify-center p-4"
                     onClick={() => setOpen(false)}>
                     <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden" onClick={e => e.stopPropagation()}>
                         <div className="px-5 py-3.5 border-b border-slate-100 flex justify-between items-center bg-slate-50/50">

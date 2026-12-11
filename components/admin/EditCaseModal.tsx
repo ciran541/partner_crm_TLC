@@ -167,7 +167,7 @@ export default function EditCaseModal({ c, onClose, onSaved }: { c: Case; onClos
                     {H({ children: 'Closed Won details' })}
                     {specs.map(s => (
                         <div key={s.kind} className="rounded-xl border border-slate-200 p-3">
-                            <label className="flex items-center gap-2 text-sm font-semibold min-h-[32px]">
+                            <label className="flex items-center gap-2 text-sm font-semibold min-h-8">
                                 <input type="checkbox" className="w-5 h-5" checked={!!loans[s.kind]} onChange={touch(e => setLoans(l => { const n = { ...l }; if (e.target.checked) n[s.kind] = { amount: '', tenure: '' }; else delete n[s.kind]; return n }))} />{s.label}
                             </label>
                             {loans[s.kind] && <div className="grid grid-cols-2 gap-3 mt-2">
@@ -186,7 +186,7 @@ export default function EditCaseModal({ c, onClose, onSaved }: { c: Case; onClos
                     <div className="space-y-2">
                         <p className="text-xs font-semibold text-slate-600">Letter of Offer</p>
                         {docs.map(d => <div key={d.path} className="flex items-center gap-2 text-sm"><span className="flex-1 truncate">{d.name}</span><button type="button" aria-label={`Remove ${d.name}`} onClick={touch(() => setDocs(x => x.filter(y => y.path !== d.path)))} className="w-11 h-11 flex items-center justify-center text-slate-400 hover:text-red-600"><Trash2 size={16} /></button></div>)}
-                        <label className="min-h-[44px] px-4 rounded-xl border border-dashed border-slate-300 text-sm font-semibold text-slate-600 inline-flex items-center gap-2 cursor-pointer">
+                        <label className="min-h-11 px-4 rounded-xl border border-dashed border-slate-300 text-sm font-semibold text-slate-600 inline-flex items-center gap-2 cursor-pointer">
                             <Upload size={16} /> {uploading ? 'Uploading…' : 'Add a file'}
                             <input type="file" accept="application/pdf,image/jpeg,image/png,image/webp" className="sr-only" disabled={uploading} onChange={e => { const file = e.target.files?.[0]; e.target.value = ''; if (file) upload(file) }} />
                         </label>
@@ -205,8 +205,8 @@ export default function EditCaseModal({ c, onClose, onSaved }: { c: Case; onClos
                 {err && <p role="alert" className="text-sm text-red-600">{err}</p>}
                 {dirty && problem && <p className="text-sm text-slate-500">{problem}</p>}
                 <div className="flex justify-end gap-2 pt-2">
-                    <button type="button" disabled={busy} onClick={onClose} className="min-h-[44px] px-4 text-sm font-semibold text-slate-500">Cancel</button>
-                    <button type="button" disabled={busy || uploading || !dirty || !!problem} onClick={save} className="min-h-[44px] px-5 rounded-xl bg-[#052d4a] text-white text-sm font-bold disabled:opacity-40">{busy ? <Spinner size="sm" color="white" label="Saving…" /> : 'Save changes'}</button>
+                    <button type="button" disabled={busy} onClick={onClose} className="min-h-11 px-4 text-sm font-semibold text-slate-500">Cancel</button>
+                    <button type="button" disabled={busy || uploading || !dirty || !!problem} onClick={save} className="min-h-11 px-5 rounded-xl bg-[#052d4a] text-white text-sm font-bold disabled:opacity-40">{busy ? <Spinner size="sm" color="white" label="Saving…" /> : 'Save changes'}</button>
                 </div>
             </div>
         </Modal>

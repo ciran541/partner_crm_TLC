@@ -12,7 +12,7 @@ export default function DocumentGuidePage() {
                     <FileText size={22} className="text-[#03a9e7]" />
                     <h1 className="text-2xl font-bold text-[#052d4a]">Document Guide</h1>
                 </div>
-                <p className="text-sm text-slate-500 ml-[30px]">
+                <p className="text-sm text-slate-500 ml-7.5">
                     How clients retrieve the HDB, CPF and IRAS documents an application needs
                 </p>
             </div>

@@ -160,7 +160,7 @@ export default function KnowledgeWorkList({ mode, articles, onOpen, onDone }: {
                         </li>
                         {visible.map(a => (
                             <li key={a.id} className={`flex items-start gap-1 ${selected.has(a.id) ? 'bg-sky-50/70' : 'hover:bg-slate-50'}`}>
-                                <label className="w-14 min-h-[72px] shrink-0 grid place-items-center cursor-pointer">
+                                <label className="w-14 min-h-18 shrink-0 grid place-items-center cursor-pointer">
                                     <input type="checkbox" checked={selected.has(a.id)} onChange={() => toggle(a.id)} aria-label={`Select ${a.title}`} className="w-5 h-5 accent-[#052d4a]" />
                                 </label>
                                 <button onClick={() => { const k = list.indexOf(a); onOpen(a, [...list.slice(k), ...list.slice(0, k)]) }} className="flex-1 min-w-0 text-left pr-4 py-3.5">

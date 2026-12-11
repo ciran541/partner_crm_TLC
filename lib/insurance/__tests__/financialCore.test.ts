@@ -14,6 +14,7 @@ import {
     calculateBSD,
     computeBsdBreakdown,
     absdRate,
+    absdForBuyers,
     worstResidency,
 } from '@/lib/insurance/stampDuty'
 import {
@@ -30,7 +31,7 @@ import {
     instalmentFromFunds,
 } from '@/lib/insurance/loanCalc'
 import { iwaa, averageAge } from '@/lib/insurance/refiCalc'
-import { weightedAge } from '@/lib/insurance/purchaseCalc'
+import { weightedAge, calculateABSD as purchaseABSD } from '@/lib/insurance/purchaseCalc'
 import { decoupleWeightedAge, calculateABSD as decoupleABSD } from '@/lib/insurance/decoupleCalc'
 import { effectiveRate } from '@/lib/insurance/rateRecommend'
 import { isSoraStale, soraAgeDays } from '@/lib/insurance/rateSchedule'
@@ -90,6 +91,72 @@ describe('worstResidency', () => {
         expect(worstResidency(['singaporean', 'pr'])).toBe('pr')
         expect(worstResidency(['singaporean', undefined])).toBe('singaporean')
         expect(worstResidency([])).toBe('singaporean')
+    })
+})
+
+// Joint buyers: highest rate among them; the married-couple remission (at least
+// one citizen) lowers it to the citizen rate on the FIRST home only.
+describe('absdForBuyers (joint-buyer rules)', () => {
+    type R = 'singaporean' | 'pr' | 'foreigner'
+    const SC: R = 'singaporean', PR: R = 'pr', F: R = 'foreigner'
+
+    it.each([
+        // buyers,  married, home, rate,  remission
+        [[SC, F],   true,    1,    0,     true],    // remission: citizen rate
+        [[SC, F],   true,    2,    0.60,  false],   // 2nd home: no remission
+        [[SC, F],   true,    3,    0.60,  false],
+        [[SC, F],   false,   1,    0.60,  false],   // unmarried: highest rate
+        [[SC, F],   false,   2,    0.60,  false],
+        [[SC, PR],  true,    1,    0,     true],
+        [[SC, PR],  true,    2,    0.30,  false],
+        [[SC, PR],  true,    3,    0.35,  false],
+        [[SC, PR],  false,   1,    0.05,  false],
+        [[SC, PR],  false,   2,    0.30,  false],
+        [[SC, SC],  true,    1,    0,     false],   // citizens anyway: no remission needed
+        [[SC, SC],  true,    2,    0.20,  false],
+        [[PR, F],   true,    1,    0.60,  false],   // no citizen: no remission
+        [[PR, PR],  true,    1,    0.05,  false],
+    ] as [R[], boolean, 1 | 2 | 3, number, boolean][])(
+        '%j married=%s home %d → %d (remission %s)',
+        (residencies, married, propertyCount, rate, remission) => {
+            const r = absdForBuyers({ residencies, married, propertyCount })
+            expect(r.rate).toBe(rate)
+            expect(r.remission).toBe(remission)
+        },
+    )
+
+    it('a single buyer pays their own rate; "married" changes nothing', () => {
+        expect(absdForBuyers({ residencies: [F], married: true, propertyCount: 1 }).rate).toBe(0.60)
+        expect(absdForBuyers({ residencies: [PR], propertyCount: 2 }).rate).toBe(0.30)
+    })
+
+    it('a buyer with no residency picked counts as a citizen (as the screens show)', () => {
+        const r = absdForBuyers({ residencies: [undefined, F], married: true, propertyCount: 1 })
+        expect(r).toEqual({ rate: 0, residency: 'singaporean', remission: true })
+        expect(absdForBuyers({ residencies: [undefined, F], married: true, propertyCount: 2 }).rate).toBe(0.60)
+    })
+})
+
+// The Purchase workflow's figure: before the fix it gave a married citizen +
+// foreigner couple 20% on a 2nd home ($300k on $1.5m) instead of 60% ($900k).
+describe('purchaseCalc.calculateABSD (Purchase workflow)', () => {
+    const base = { price: 1_500_000, outstanding: '0' as const }
+
+    it('married citizen + foreigner: 0% on the 1st home, 60% on the 2nd', () => {
+        expect(purchaseABSD({ ...base, residencies: ['singaporean', 'foreigner'], married: true, residentialPropertiesOwned: '1' }))
+            .toEqual({ amount: 0, ratePct: 0, residency: 'singaporean', remission: true })
+        expect(purchaseABSD({ ...base, residencies: ['singaporean', 'foreigner'], married: true, residentialPropertiesOwned: '2' }))
+            .toEqual({ amount: 900_000, ratePct: 60, residency: 'foreigner', remission: false })
+    })
+
+    it('married citizen + PR: 30% on the 2nd home, 35% on the 3rd', () => {
+        expect(purchaseABSD({ ...base, residencies: ['singaporean', 'pr'], married: true, residentialPropertiesOwned: '2' }).amount).toBe(450_000)
+        expect(purchaseABSD({ ...base, residencies: ['singaporean', 'pr'], married: true, residentialPropertiesOwned: '3plus' }).amount).toBe(525_000)
+    })
+
+    it('falls back to the number of housing loans when properties owned is not set', () => {
+        expect(purchaseABSD({ price: 1_500_000, outstanding: '1', residencies: ['singaporean', 'foreigner'], married: true }).ratePct).toBe(60)
+        expect(purchaseABSD({ price: 1_500_000, outstanding: '0', residencies: ['singaporean', 'foreigner'], married: true }).ratePct).toBe(0)
     })
 })
 
@@ -280,6 +347,13 @@ describe('effectiveRate', () => {
     it('bank benchmark (FHR6) resolves from admin-set values', () => {
         expect(effectiveRate({ year: 1, type: 'floating', reference: 'FHR6', spread: 1.0 }, sora).rate)
             .toBeCloseTo(1.8, 10)
+    })
+    it('picks the longest matching benchmark, whatever the key order (audit 2.3)', () => {
+        // FHR1 listed first used to price an FHR12 package on FHR1.
+        const s = { ...sora, benchmarks: { FHR1: 0.5, FHR12: 1.2, FHR2: 0.7, FHR24: 1.4 } }
+        expect(effectiveRate({ year: 1, type: 'floating', reference: 'FHR12', spread: 0.3 }, s).rate).toBeCloseTo(1.5, 10)
+        expect(effectiveRate({ year: 1, type: 'floating', reference: 'FHR24', spread: 0.3 }, s).rate).toBeCloseTo(1.7, 10)
+        expect(effectiveRate({ year: 1, type: 'floating', reference: 'FHR1', spread: 0.3 }, s).rate).toBeCloseTo(0.8, 10)
     })
     it('unknown benchmark → not auto-priced (null), never a guess', () => {
         expect(effectiveRate({ year: 1, type: 'floating', reference: 'FD Rate', spread: 1.0 }, { ...sora, benchmarks: {} }).rate)

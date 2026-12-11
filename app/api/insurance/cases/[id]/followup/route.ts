@@ -3,7 +3,8 @@ import { z } from 'zod'
 import { createServerSupabaseClient } from '@/lib/supabase/server'
 import { requireInsuranceUser } from '@/lib/auth/requireInsuranceUser'
 import { syncInsuranceFollowUp } from '@/lib/google/syncFollowUpInsurance'
-import { autoRemark } from '@/lib/insurance/followUps'
+import { autoRemark, followUpLimit } from '@/lib/insurance/followUps'
+import { todaySgt } from '@/lib/insurance/promotions'
 import { INACTIVE_STAGE, OPEN_STAGES } from '@/lib/insurance/stages'
 import { loadOrgSettings } from '@/lib/settings/server'
 
@@ -54,7 +55,7 @@ export async function PATCH(
 
     const { data: existing } = await db
         .from('cases')
-        .select('created_by, stage, client_name, client_mobile')
+        .select('created_by, stage, client_name, client_mobile, follow_up_date, lock_in_end_date, closed_won_data')
         .eq('id', id)
         .single()
 
@@ -92,8 +93,25 @@ export async function PATCH(
         return NextResponse.json({ error: 'Set a follow-up date — every case needs one.' }, { status: 400 })
     }
 
+    const { settings } = await loadOrgSettings(auth.orgId)
+
+    // Lock-in limit (agreed 2026-11-24): a Closed Won / Inactive follow-up can't be
+    // later than N months before the lock-in ends. Same rule and wording as the
+    // bulk route and the form; with the DB trigger parked, this route is the
+    // server-side check (audit 3.1). Only a CHANGED date is checked: existing
+    // dates stay until edited, so a remark-only save still works.
+    if (date && date !== existing.follow_up_date?.slice(0, 10)) {
+        const limit = followUpLimit(existing, todaySgt(), stage, settings.lockInLimitMonths)
+        if (limit && date > limit) {
+            const months = settings.lockInLimitMonths
+            return NextResponse.json({
+                error: `Set a follow-up no later than ${limit.split('-').reverse().join('/')}, ${months} month${months === 1 ? '' : 's'} before the lock-in ends.`,
+            }, { status: 400 })
+        }
+    }
+
     const remark = noFollowUp ? null
-        : (body.follow_up_remark?.trim() || autoRemark(stage, (await loadOrgSettings(auth.orgId)).settings.followUpRemarks) || null)
+        : (body.follow_up_remark?.trim() || autoRemark(stage, settings.followUpRemarks) || null)
 
     const updates: Record<string, unknown> = {
         follow_up_date: date,
@@ -117,8 +135,9 @@ export async function PATCH(
     if (error || !saved) {
         console.error('Insurance follow-up PATCH error:', error)
         // A DB rule message (e.g. the paid-commission freeze) is written for agents.
-        const msg = error?.code === '42501' || error?.code === '23514' ? error.message : 'Failed to update follow-up'
-        return NextResponse.json({ error: msg }, { status: 500 })
+        // A business-rule refusal is the agent's to fix (400), not a server failure (audit 3.2).
+        const isRule = error?.code === '42501' || error?.code === '23514'
+        return NextResponse.json({ error: isRule ? error!.message : 'Failed to update follow-up' }, { status: isRule ? 400 : 500 })
     }
 
     // Calendar event lands in the OWNING agent's calendar regardless of who edits.

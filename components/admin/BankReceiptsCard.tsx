@@ -50,13 +50,13 @@ export default function BankReceiptsCard({ caseId, expected, canReceive, onChang
                     <span className="text-slate-500">{day(r.received_on)}</span>
                     <span className="flex-1 text-slate-600">{[r.kind === 'receipt' ? r.bank : r.kind === 'clawback' ? 'Clawback' : 'Reversal', r.bank_transfers?.reference].filter(Boolean).join(' · ')}</span>
                     <b className={Number(r.amount) < 0 ? 'text-red-600' : r.reversed ? 'text-slate-400 line-through' : ''}>{money(Number(r.amount))}</b>
-                    {!r.reverses && !r.reversed && <button type="button" disabled={busy} className="min-h-[44px] px-2 text-xs font-semibold text-slate-500 hover:text-red-600"
+                    {!r.reverses && !r.reversed && <button type="button" disabled={busy} className="min-h-11 px-2 text-xs font-semibold text-slate-500 hover:text-red-600"
                         onClick={async () => { if (await askConfirm({ title: 'Reverse this record?', message: 'The original stays on record.', confirmLabel: 'Reverse', tone: 'danger' })) save({ reverses: r.id }) }}>Reverse</button>}
                 </div>
             ))}
             <div className="flex gap-2 flex-wrap">
-                {canReceive && <button type="button" disabled={!data} onClick={() => open('receipt')} className="min-h-[44px] px-4 rounded-xl bg-[#052d4a] text-white text-sm font-bold disabled:opacity-40">Record payment</button>}
-                {received > 0 && <button type="button" onClick={() => open('clawback')} className="min-h-[44px] px-4 rounded-xl border border-slate-200 text-sm font-semibold text-slate-600">Clawback</button>}
+                {canReceive && <button type="button" disabled={!data} onClick={() => open('receipt')} className="min-h-11 px-4 rounded-xl bg-[#052d4a] text-white text-sm font-bold disabled:opacity-40">Record payment</button>}
+                {received > 0 && <button type="button" onClick={() => open('clawback')} className="min-h-11 px-4 rounded-xl border border-slate-200 text-sm font-semibold text-slate-600">Clawback</button>}
             </div>
             {!form && err && <p role="alert" className="text-sm text-red-600">{err}</p>}
             {form && (
@@ -67,7 +67,7 @@ export default function BankReceiptsCard({ caseId, expected, canReceive, onChang
                         <label className="block text-xs font-semibold text-slate-600">Date<input type="date" value={on} max={todaySgt()} onChange={e => setOn(e.target.value)} className={`${FIELD} w-full mt-1 block`} /></label>
                         <label className="block text-xs font-semibold text-slate-600">Bank reference (optional)<input value={reference} maxLength={120} onChange={e => setReference(e.target.value)} className={`${FIELD} w-full mt-1 block`} /></label>
                         {err && <p role="alert" className="text-sm text-red-600">{err}</p>}
-                        <button type="button" disabled={busy || !(Number(amount) > 0) || !on} className="w-full min-h-[44px] rounded-xl bg-[#052d4a] text-white text-sm font-bold disabled:opacity-40"
+                        <button type="button" disabled={busy || !(Number(amount) > 0) || !on} className="w-full min-h-11 rounded-xl bg-[#052d4a] text-white text-sm font-bold disabled:opacity-40"
                             onClick={() => save({ kind: form, receivedOn: on, reference: reference || undefined, items: [{ caseId, amount: Number(amount), seen: received }] })}>
                             {busy ? 'Saving…' : 'Save'}
                         </button>

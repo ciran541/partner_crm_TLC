@@ -34,7 +34,7 @@ export default function LadderGrid(props: Props) {
     return (
         <div className="space-y-4">
             {props.jumpBar && (
-                <nav aria-label="Go to" className="sticky top-0 z-20 -mx-1 px-1 py-2 bg-[var(--bg-page)] flex flex-wrap gap-2">
+                <nav aria-label="Go to" className="sticky top-0 z-20 -mx-1 px-1 py-2 bg-(--bg-page) flex flex-wrap gap-2">
                     {cats.map(({ c, products, packages }) => (
                         <button key={c} type="button" disabled={!products} onClick={() => document.getElementById(`grid-${c}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
                             className="px-4 py-2 rounded-full border border-slate-200 bg-white text-sm font-semibold text-[#052d4a] hover:border-[#03a9e7] disabled:opacity-40 disabled:cursor-default">
@@ -136,7 +136,7 @@ function LadderCard({ l, original, today, checkedOk, onCheckOk, onChange, onEdit
                         <tr>
                             <th className="w-24" />
                             {l.steps.map(p => (
-                                <th key={p.id} className="px-3 py-2 text-left align-top min-w-[180px]">
+                                <th key={p.id} className="px-3 py-2 text-left align-top min-w-45">
                                     <div className="flex items-center gap-1">
                                         <span className="text-base font-bold text-[#052d4a]">{money(Number(p.min_loan_size))}</span>
                                         {!old.has(p.id) && <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700">New</span>}

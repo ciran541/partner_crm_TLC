@@ -75,7 +75,7 @@ export default function AdminWorkflowPage() {
     const common = { embedded: true, clientName: c.client_name, hasClientName: !!c.client_name?.trim(), onContinue: () => {} }
     return (
         <div className="space-y-5 pb-24">
-            <button type="button" onClick={leave} className="min-h-[44px] flex items-center gap-1.5 text-sm text-slate-500"><ArrowLeft size={15} /> Back to case</button>
+            <button type="button" onClick={leave} className="min-h-11 flex items-center gap-1.5 text-sm text-slate-500"><ArrowLeft size={15} /> Back to case</button>
             <h1 className="ios-page-title">Edit workflow · {c.client_name || 'Unnamed'}</h1>
             {c.case_type === 'Purchase' ? <PurchaseWorkflowPanel {...common} data={wf as PurchaseWorkflow} onChange={onChange} />
                 : c.case_type === 'Decouple' ? <DecouplingWorkflowPanel {...common} data={wf as DecoupleWorkflow} onChange={onChange} />
@@ -84,8 +84,8 @@ export default function AdminWorkflowPage() {
             {dirty && (
                 <div className="sticky bottom-4 z-30 card p-3 shadow-xl flex items-center gap-3">
                     <p className="flex-1 text-sm text-slate-600">Not saved yet.</p>
-                    <button type="button" onClick={leave} className="min-h-[44px] px-4 text-sm font-semibold text-slate-500">Discard</button>
-                    <button type="button" onClick={() => setAsking(true)} className="min-h-[44px] px-5 rounded-xl bg-[#052d4a] text-white text-sm font-bold">Save changes</button>
+                    <button type="button" onClick={leave} className="min-h-11 px-4 text-sm font-semibold text-slate-500">Discard</button>
+                    <button type="button" onClick={() => setAsking(true)} className="min-h-11 px-5 rounded-xl bg-[#052d4a] text-white text-sm font-bold">Save changes</button>
                 </div>
             )}
             {asking && (
@@ -94,7 +94,7 @@ export default function AdminWorkflowPage() {
                         <textarea rows={3} maxLength={2000} value={reason} onChange={e => setReason(e.target.value)} className="w-full mt-1 border border-slate-200 rounded-lg p-3 font-normal" />
                     </label>
                     {error && <p role="alert" className="text-sm text-red-600 mt-2">{error}</p>}
-                    <button type="button" disabled={busy || !reason.trim()} onClick={save} className="mt-4 w-full min-h-[44px] rounded-xl bg-[#052d4a] text-white text-sm font-bold disabled:opacity-40">{busy ? 'Saving…' : 'Save'}</button>
+                    <button type="button" disabled={busy || !reason.trim()} onClick={save} className="mt-4 w-full min-h-11 rounded-xl bg-[#052d4a] text-white text-sm font-bold disabled:opacity-40">{busy ? 'Saving…' : 'Save'}</button>
                 </Modal>
             )}
         </div>

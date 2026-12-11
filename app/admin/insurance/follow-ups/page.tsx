@@ -31,7 +31,7 @@ function Content() {
     const scope = agent ? (row ? [row] : []) : data?.rows ?? []
     return (
         <div className="space-y-5">
-            {agent && <Link href="/admin/insurance/follow-ups" className="min-h-[44px] inline-flex items-center gap-1.5 text-sm text-slate-500 no-underline"><ArrowLeft size={15} /> All agents</Link>}
+            {agent && <Link href="/admin/insurance/follow-ups" className="min-h-11 inline-flex items-center gap-1.5 text-sm text-slate-500 no-underline"><ArrowLeft size={15} /> All agents</Link>}
             <PageTitle icon={Target} title={agent ? row?.name ?? 'Agent' : 'Action Centre'} subtitle={agent ? 'Follow-ups this agent needs to act on.' : 'Who is keeping up with follow-ups. Tap an agent for the detail.'} />
             {error && <ErrorBox message={error} />}
             {data && (
@@ -89,7 +89,7 @@ function AgentSections({ agent }: { agent: string }) {
             {q.error ? <p className="text-sm text-red-600">{q.error}</p> : q.loading ? <Skeleton height={160} radius={12} /> : q.rows.length === 0 ? <Empty>Nothing here.</Empty> : (
                 <div className="divide-y divide-slate-100 -my-2">
                     {q.rows.map(c => <Row key={c.id} c={c} tab={tab} today={today} />)}
-                    {q.hasMore && <button type="button" onClick={q.loadMore} disabled={q.loadingMore} className="w-full min-h-[44px] text-sm font-semibold text-[#0369a1]">{q.loadingMore ? 'Loading…' : `Load more (${q.total - q.rows.length} remaining)`}</button>}
+                    {q.hasMore && <button type="button" onClick={q.loadMore} disabled={q.loadingMore} className="w-full min-h-11 text-sm font-semibold text-[#0369a1]">{q.loadingMore ? 'Loading…' : `Load more (${q.total - q.rows.length} remaining)`}</button>}
                 </div>
             )}
         </Panel>
@@ -105,10 +105,10 @@ function Row({ c, tab, today }: { c: CaseListRow; tab: Section; today: string })
     return (
         <Link href={`/admin/insurance/cases/${c.id}`} className="py-3 flex items-center gap-3 flex-wrap no-underline text-sm">
             <Icon size={17} className={tab === 'overdue' ? 'text-red-500' : tab === 'missing' ? 'text-amber-500' : 'text-[#03a9e7]'} />
-            <span className="flex-1 min-w-[160px]"><b className="text-slate-800">{c.client_name || 'Unnamed'}</b><span className="block text-xs text-slate-500">{[c.case_type, c.follow_up_remark].filter(Boolean).join(' · ')}</span></span>
+            <span className="flex-1 min-w-40"><b className="text-slate-800">{c.client_name || 'Unnamed'}</b><span className="block text-xs text-slate-500">{[c.case_type, c.follow_up_remark].filter(Boolean).join(' · ')}</span></span>
             <span className="text-xs font-semibold px-2 py-1 rounded-full" style={{ color: badge.text, background: badge.bg }}>{stageLabel(c.stage)}</span>
             {!!c.loan_value && <span className="text-slate-500">{money(c.loan_value)}</span>}
-            <span className={`w-[130px] text-right ${tab === 'overdue' ? 'text-red-600 font-semibold' : 'text-slate-600'}`}>{date ? day(date) : 'No date'}{tab === 'overdue' && date && <span className="block text-xs">{daysBetween(date, today)} days late</span>}</span>
+            <span className={`w-32.5 text-right ${tab === 'overdue' ? 'text-red-600 font-semibold' : 'text-slate-600'}`}>{date ? day(date) : 'No date'}{tab === 'overdue' && date && <span className="block text-xs">{daysBetween(date, today)} days late</span>}</span>
         </Link>
     )
 }

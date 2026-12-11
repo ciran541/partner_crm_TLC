@@ -216,7 +216,7 @@ export default function CaseImportModal({ onClose }: { onClose: () => void }) {
                                             <tr key={col} className={`border-b border-slate-50 align-top ${field ? '' : 'opacity-60'}`}>
                                                 <td className="px-3 py-2.5 font-semibold text-slate-700">{h}</td>
                                                 <td className="px-3 py-2.5 text-xs text-slate-500">
-                                                    {samples.length ? samples.map((s, i) => <div key={i} className="truncate max-w-[260px]">{String(s)}</div>) : <span className="text-slate-300">(empty)</span>}
+                                                    {samples.length ? samples.map((s, i) => <div key={i} className="truncate max-w-65">{String(s)}</div>) : <span className="text-slate-300">(empty)</span>}
                                                 </td>
                                                 <td className="px-3 py-2.5">
                                                     <select value={field ?? ''} onChange={e => setField(col, (e.target.value || null) as MatchField | null)}

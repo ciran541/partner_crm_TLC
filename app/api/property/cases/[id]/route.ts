@@ -4,6 +4,7 @@ import { requirePropertyUser } from '@/lib/auth/requirePropertyUser'
 import { calculateCommission } from '@/lib/property/commission'
 import { projectAtLockinMaturity } from '@/lib/property/amortization'
 import { syncCaseToSheets } from '@/lib/services/sheets-sync'
+import { firstIssue, updatePropertyCaseSchema } from '@/lib/property/caseInput'
 
 export async function GET(
     _request: Request,
@@ -85,19 +86,21 @@ export async function PATCH(
         return NextResponse.json({ error: 'This case can no longer be edited. Contact TLC if changes are needed.' }, { status: 409 })
     }
 
-    const body = await request.json()
+    // Types and ranges checked before commission is recomputed from them (audit 7.1).
+    const parsed = updatePropertyCaseSchema.safeParse(await request.json().catch(() => null))
+    if (!parsed.success) return NextResponse.json({ error: firstIssue(parsed.error) }, { status: 400 })
     const {
         case_type, client_name, client_mobile, client_email, property_address,
         bank_id, interest_rate, balance_tenure_months, outstanding_loan_amount, subsidy_amount,
         notes,
-    } = body
+    } = parsed.data
 
     const update: Record<string, unknown> = {}
     if (case_type !== undefined) update.case_type = case_type
     if (client_name !== undefined) update.client_name = String(client_name).trim()
     if (client_mobile !== undefined) update.client_mobile = String(client_mobile).trim()
     if (client_email !== undefined) update.client_email = client_email ? String(client_email).trim() : null
-    if (property_address !== undefined) update.property_address = String(property_address).trim()
+    if (property_address !== undefined) update.property_address = property_address ? property_address.trim() : null
     if (bank_id !== undefined) update.bank_id = bank_id || null
     if (interest_rate !== undefined) update.interest_rate = interest_rate ? Number(interest_rate) : null
     if (balance_tenure_months !== undefined) update.balance_tenure_months = balance_tenure_months ? Number(balance_tenure_months) : null

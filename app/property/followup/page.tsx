@@ -6,6 +6,7 @@ import Link from 'next/link'
 import Spinner from '@/components/shared/Spinner'
 import InlineAlert from '@/components/shared/InlineAlert'
 import { formatCurrency } from '@/lib/utils/formatCurrency'
+import { todaySgt } from '@/lib/shared/dates'
 
 interface FollowUpCase {
     id: string
@@ -50,7 +51,7 @@ export default function FollowUpPage() {
 
     useEffect(() => { loadFollowUps() }, [loadFollowUps])
 
-    const today = new Date().toISOString().split('T')[0]
+    const today = todaySgt()
     const upcoming = cases.filter(c => c.follow_up_date > today).sort((a, b) => a.follow_up_date.localeCompare(b.follow_up_date))
     const overdue = cases.filter(c => c.follow_up_date <= today).sort((a, b) => b.follow_up_date.localeCompare(a.follow_up_date))
 

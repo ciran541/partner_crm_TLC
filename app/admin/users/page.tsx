@@ -342,7 +342,7 @@ export default function AdminUsersPage() {
 
             <div className="card overflow-hidden">
                 <div className="overflow-x-auto">
-                    <table className="w-full text-left border-collapse min-w-[700px]">
+                    <table className="w-full text-left border-collapse min-w-175">
                         <thead>
                             <tr className="bg-slate-50 border-b border-slate-200">
                                 <th className="p-4 text-[11px] font-bold text-slate-500 uppercase tracking-widest">Name</th>
@@ -490,7 +490,7 @@ export default function AdminUsersPage() {
                                             key={p.value}
                                             type="button"
                                             onClick={() => setInviteForm({ ...inviteForm, plan: p.value })}
-                                            className={`min-h-[44px] rounded-lg border text-sm font-semibold transition-colors ${
+                                            className={`min-h-11 rounded-lg border text-sm font-semibold transition-colors ${
                                                 inviteForm.plan === p.value
                                                     ? 'border-[#03a9e7] bg-sky-50 text-[#052d4a]'
                                                     : 'border-slate-200 text-slate-500 hover:bg-slate-50'

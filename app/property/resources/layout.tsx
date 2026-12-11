@@ -27,7 +27,7 @@ export default function PropertyResourcesLayout({ children }: { children: ReactN
                         <BarChart2 size={22} className="text-[#059669]" />
                         <h1 className="text-2xl font-bold text-[#052d4a]">Resources</h1>
                     </div>
-                    <p className="text-sm text-slate-500 ml-[30px]">
+                    <p className="text-sm text-slate-500 ml-7.5">
                         Market data and mortgage-relevant reference tools
                     </p>
                 </div>

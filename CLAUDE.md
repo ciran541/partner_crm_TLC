@@ -220,7 +220,7 @@ TLC's own desk (agreed 2026-11-23). One admin role: `admin` and `super_admin` ar
 
 The regulated, client-facing numbers each live in exactly ONE module — never re-implement them locally:
 
-- `lib/insurance/stampDuty.ts` — BSD tiers (`BSD_TIERS`, `calculateBSD`, `computeBsdBreakdown`) and ABSD (`absdRate`, `worstResidency`, `Residency`). The purchase/decoupling engines and the stamp-duty calculator all derive from it.
+- `lib/insurance/stampDuty.ts` — BSD tiers (`BSD_TIERS`, `calculateBSD`, `computeBsdBreakdown`) and ABSD (`absdRate`, `worstResidency`, `Residency`). The purchase/decoupling engines and the stamp-duty calculator all derive from it. **Joint buyers go through `absdForBuyers()`**: highest rate among the buyers, except a married couple with at least one citizen pays the citizen rate on their **first** home only (from the 2nd home, married or not makes no difference). Never re-implement this in a page or engine.
 - `lib/insurance/loanCalc.ts` — annuity/TDSR/MSR math, **`incomeWeightedAge()`** (the one IWAA implementation; per-engine wrappers in `refiCalc`/`purchaseCalc`/`decoupleCalc` state their rounding + zero-income semantics via options), and cross-engine constants (`CANCELLATION_FEE_RATE`, `MIN_TENURE`, `DEFAULT_REFERENCE_RATE`).
 
 `lib/insurance/__tests__/financialCore.test.ts` pins tier boundaries and wrapper semantics — update the tests together with any IRAS/MAS rate change.

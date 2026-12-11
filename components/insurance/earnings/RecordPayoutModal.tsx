@@ -6,6 +6,7 @@ import Spinner from '@/components/shared/Spinner'
 import { todaySgt } from '@/lib/insurance/promotions'
 import { money } from '@/components/insurance/earnings/EarningsOverview'
 import { askConfirm } from '@/components/shared/ConfirmDialog'
+import { getJson } from '@/lib/shared/getJson'
 
 /**
  * Admin: record a commission payout (or reverse one) for a Closed Won case.
@@ -49,19 +50,24 @@ export default function RecordPayoutModal({ caseId, clientName, owed, warning, o
     const [reference, setReference] = useState('')
     const [busy, setBusy] = useState(false)
     const [err, setErr] = useState<string | null>(null)
+    const [loadErr, setLoadErr] = useState<string | null>(null)
 
-    const load = () => fetch(`/api/insurance/payouts?caseId=${caseId}`)
-        .then(r => r.json())
+    // A failed load must never look like "no payouts" (that showed "Paid so far
+    // $0" and pre-filled the full amount). On failure the list stays as it was
+    // (unknown on first open) and the figures show "–" with a Retry. Audit 1.1.
+    const load = () => getJson<{ payouts?: Payout[] }>(`/api/insurance/payouts?caseId=${caseId}`)
         .then(d => {
-            const list = (d.payouts ?? []) as Payout[]
+            const list = d.payouts ?? []
             setPayouts(list)
+            setLoadErr(null)
             const paid = list.reduce((s, p) => s + Number(p.amount), 0)
             const out = Math.max(0, Math.round((owed - paid) * 100) / 100)
             setAmount(out > 0 ? out.toFixed(2) : '')
         })
-        .catch(() => setErr('Could not load this case’s payouts. Close and try again.'))
+        .catch((e: unknown) => setLoadErr(e instanceof Error ? e.message : 'Could not load this case’s payouts.'))
     useEffect(() => { load() }, [caseId])   // eslint-disable-line react-hooks/exhaustive-deps
 
+    const known = payouts !== null
     const paid = (payouts ?? []).reduce((s, p) => s + Number(p.amount), 0)
     const outstanding = Math.round((owed - paid) * 100) / 100
     const reversedIds = new Set((payouts ?? []).map(p => p.reverses).filter(Boolean))
@@ -100,14 +106,20 @@ export default function RecordPayoutModal({ caseId, clientName, owed, warning, o
                 <div className="overflow-y-auto px-5 py-4 space-y-4">
                     <div className="grid grid-cols-3 gap-2 text-center">
                         <Figure label="Owed" value={money(owed)} />
-                        <Figure label="Paid so far" value={money(paid)} tone="good" />
-                        <Figure label="Outstanding" value={money(Math.max(0, outstanding))} tone={outstanding > 0 ? 'warn' : undefined} />
+                        <Figure label="Paid so far" value={known ? money(paid) : '–'} tone="good" />
+                        <Figure label="Outstanding" value={known ? money(Math.max(0, outstanding)) : '–'} tone={known && outstanding > 0 ? 'warn' : undefined} />
                     </div>
 
                     <div>
                         <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wide mb-1.5">Payouts</p>
+                        {loadErr && (
+                            <div className="mb-2 rounded-xl bg-red-50 border border-red-200 px-3.5 py-2.5 text-sm text-red-700 flex items-center justify-between gap-3">
+                                <span>{known ? 'Couldn’t refresh the payouts; showing what was loaded before.' : loadErr}</span>
+                                <button type="button" onClick={() => { setLoadErr(null); load() }} className="font-semibold underline shrink-0">Retry</button>
+                            </div>
+                        )}
                         {payouts === null ? (
-                            <p className="text-sm text-slate-400">Loading…</p>
+                            !loadErr && <p className="text-sm text-slate-400">Loading…</p>
                         ) : payouts.length === 0 ? (
                             <p className="text-sm text-slate-400">None recorded yet.</p>
                         ) : (
@@ -117,7 +129,7 @@ export default function RecordPayoutModal({ caseId, clientName, owed, warning, o
                                     const reversed = reversedIds.has(p.id)
                                     return (
                                         <div key={p.id} className="flex items-center gap-3 px-3 py-2.5 text-sm">
-                                            <span className="text-slate-500 tabular-nums w-[84px] shrink-0">{dmy(p.paid_on)}</span>
+                                            <span className="text-slate-500 tabular-nums w-21 shrink-0">{dmy(p.paid_on)}</span>
                                             <div className="flex-1 min-w-0">
                                                 <p className={`font-bold tabular-nums ${isReversal ? 'text-red-600' : reversed ? 'text-slate-400 line-through' : 'text-slate-800'}`}>
                                                     {isReversal ? `−${money(-Number(p.amount))}` : money(Number(p.amount))}
@@ -139,8 +151,8 @@ export default function RecordPayoutModal({ caseId, clientName, owed, warning, o
                         )}
                     </div>
 
-                    {warning && outstanding > 0 && <p className="rounded-xl bg-amber-50 border border-amber-200 px-3.5 py-2.5 text-sm text-amber-900">{warning}</p>}
-                    {outstanding > 0 ? (
+                    {warning && known && outstanding > 0 && <p className="rounded-xl bg-amber-50 border border-amber-200 px-3.5 py-2.5 text-sm text-amber-900">{warning}</p>}
+                    {known && outstanding > 0 ? (
                         <div className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-3.5 space-y-3">
                             <p className="text-[11px] font-bold text-emerald-800 uppercase tracking-wide">Record a payout</p>
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

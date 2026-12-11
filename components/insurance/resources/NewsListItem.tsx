@@ -53,7 +53,7 @@ export default function NewsListItem({ article }: { article: NewsArticle }) {
     }
 
     return (
-        <div className="card !p-4">
+        <div className="card p-4!">
             <div className="flex gap-3.5">
                 {article.image_url && (
                     // eslint-disable-next-line @next/next/no-img-element

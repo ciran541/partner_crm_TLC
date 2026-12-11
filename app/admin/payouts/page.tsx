@@ -33,7 +33,7 @@ import { askConfirm } from '@/components/shared/ConfirmDialog'
  */
 
 type Tab = 'pay' | 'bank' | 'agents' | 'history'
-const BTN = 'min-h-[44px] px-4 rounded-xl text-sm font-bold inline-flex items-center justify-center gap-2 disabled:opacity-40'
+const BTN = 'min-h-11 px-4 rounded-xl text-sm font-bold inline-flex items-center justify-center gap-2 disabled:opacity-40'
 
 export default function PayoutsPage() {
     const [tab, setTab] = useState<Tab>('pay')
@@ -129,7 +129,7 @@ function PayAgents({ ready, waiting, overpaid, onDone }: { ready: QueueRow[]; wa
                                     <input type="checkbox" className="w-5 h-5 accent-[#052d4a]" checked={picked.has(r.id)} onChange={e => toggle([r.id], e.target.checked)} aria-label={`Select ${r.client_name || 'case'}`} />
                                     <CaseInfo r={r} />
                                     <BankPill r={r} />
-                                    <div className="text-right w-[110px]"><b>{money(agentOutstanding(r))}</b>{r.paid > 0 && <p className="text-[11px] text-slate-500">of {money(r.agent_share)}</p>}{r.fee > 0 && <p className="text-[11px] text-red-600">after {money(r.fee)} fee</p>}</div>
+                                    <div className="text-right w-27.5"><b>{money(agentOutstanding(r))}</b>{r.paid > 0 && <p className="text-[11px] text-slate-500">of {money(r.agent_share)}</p>}{r.fee > 0 && <p className="text-[11px] text-red-600">after {money(r.fee)} fee</p>}</div>
                                     <button type="button" onClick={() => setOne(r)} className={`${BTN} border border-slate-200 text-slate-600 bg-white`}>Pay this</button>
                                 </div>
                             ))}
@@ -231,7 +231,7 @@ function BankPayments({ rows, onDone }: { rows: QueueRow[]; onDone: (m: string) 
                                 <CaseInfo r={r} />
                                 <span className="text-slate-500">{r.agent_name}</span>
                                 <BankPill r={r} />
-                                <span className="text-right w-[120px]"><b>{money(Math.max(0, bankOutstanding(r)))}</b><span className="block text-[11px] text-slate-500">{money(r.received)} of {money(r.gross)} in</span></span>
+                                <span className="text-right w-30"><b>{money(Math.max(0, bankOutstanding(r)))}</b><span className="block text-[11px] text-slate-500">{money(r.received)} of {money(r.gross)} in</span></span>
                             </label>
                         ))}
                     </div>
@@ -272,8 +272,8 @@ function ReceiptModal({ rows, onClose, onDone }: { rows: QueueRow[]; onClose: ()
                         const gap = Number(amounts[r.id]) - bankOutstanding(r)
                         return (
                             <div key={r.id} className="px-4 py-2.5 flex items-center gap-3 text-sm flex-wrap">
-                                <span className="flex-1 min-w-[140px]"><b>{r.client_name || 'Unnamed'}</b><span className="block text-xs text-slate-500">{r.bank} · expected {money(bankOutstanding(r))}</span></span>
-                                <span><input aria-label={`Amount for ${r.client_name || 'case'}`} inputMode="decimal" value={amounts[r.id]} onChange={e => setAmounts(a => ({ ...a, [r.id]: e.target.value.replace(/[^\d.]/g, '') }))} className={`${FIELD} w-[130px] text-right`} />
+                                <span className="flex-1 min-w-35"><b>{r.client_name || 'Unnamed'}</b><span className="block text-xs text-slate-500">{r.bank} · expected {money(bankOutstanding(r))}</span></span>
+                                <span><input aria-label={`Amount for ${r.client_name || 'case'}`} inputMode="decimal" value={amounts[r.id]} onChange={e => setAmounts(a => ({ ...a, [r.id]: e.target.value.replace(/[^\d.]/g, '') }))} className={`${FIELD} w-32.5 text-right`} />
                                     {Math.abs(gap) > 0.005 && Number.isFinite(gap) && <span className="block text-[11px] text-amber-700 text-right">{gap < 0 ? `${money(-gap)} short` : `${money(gap)} extra`}</span>}</span>
                             </div>
                         )
@@ -370,7 +370,7 @@ function History({ onDone }: { onDone: (m: string) => void }) {
                 <Tabs value={kind} onChange={setKind} tabs={[{ key: 'payouts', label: 'To agents' }, { key: 'receipts', label: 'From banks' }]} />
                 <input type="month" aria-label="Month" max={todaySgt().slice(0, 7)} value={month} onChange={e => setMonth(e.target.value)} className={FIELD} />
                 <select aria-label="Agent" className={FIELD} value={agent} onChange={e => setAgent(e.target.value)}><option value="">All agents</option>{(people?.rows ?? []).map(a => <option key={a.agentId} value={a.agentId}>{a.agentName}</option>)}</select>
-                {(month || agent) && <button type="button" onClick={() => { setMonth(''); setAgent('') }} className="text-xs text-slate-500 min-h-[44px] px-2">Clear</button>}
+                {(month || agent) && <button type="button" onClick={() => { setMonth(''); setAgent('') }} className="text-xs text-slate-500 min-h-11 px-2">Clear</button>}
             </div>
             {(err || error) && <p role="alert" className="text-sm text-red-600">{err || error}</p>}
             {loading ? <Skeleton height={220} radius={12} /> : rows.length === 0 ? <Empty>No payments recorded.</Empty> : (
@@ -380,22 +380,22 @@ function History({ onDone }: { onDone: (m: string) => void }) {
                         const canUndo = !r.reversed && !r.reverses
                         return (
                             <div key={r.id} className="px-4 py-3 flex items-center gap-3 text-sm flex-wrap">
-                                <span className="text-slate-500 w-[92px] shrink-0">{day(r.paid_on ?? r.received_on)}</span>
-                                <span className="flex-1 min-w-[160px]">
+                                <span className="text-slate-500 w-23 shrink-0">{day(r.paid_on ?? r.received_on)}</span>
+                                <span className="flex-1 min-w-40">
                                     <Link href={`/admin/insurance/cases/${r.case_id}`} className="font-semibold text-[#0369a1]">{r.cases.client_name || 'Unnamed'}</Link>
                                     <span className="block text-xs text-slate-500">{[r.cases.profiles?.name, r.bank, r.reference ?? r.bank_transfers?.reference, r.note ?? r.bank_transfers?.note, r.recorder?.name && `by ${r.recorder.name}`].filter(Boolean).join(' · ')}</span>
                                 </span>
                                 {r.batch_id && <Pill tone="blue">Batch {r.batch_id.slice(0, 4)}</Pill>}
                                 {r.reverses ? <Pill tone="red">Reversal</Pill> : r.kind === 'clawback' ? <Pill tone="red">Clawback</Pill> : r.reversed ? <Pill tone="grey">Reversed</Pill> : null}
-                                <b className={`w-[100px] text-right ${amount < 0 ? 'text-red-600' : r.reversed ? 'text-slate-400 line-through' : 'text-[#052d4a]'}`}>{money(amount)}</b>
+                                <b className={`w-25 text-right ${amount < 0 ? 'text-red-600' : r.reversed ? 'text-slate-400 line-through' : 'text-[#052d4a]'}`}>{money(amount)}</b>
                                 <span className="flex gap-1">
-                                    {canUndo && <button type="button" disabled={busy} onClick={() => undo(r, false)} className="min-h-[44px] px-2 text-xs font-semibold text-slate-500 hover:text-red-600 inline-flex items-center gap-1"><Undo2 size={13} /> Reverse</button>}
-                                    {canUndo && r.batch_id && <button type="button" disabled={busy} onClick={() => undo(r, true)} className="min-h-[44px] px-2 text-xs font-semibold text-slate-500 hover:text-red-600">Whole batch</button>}
+                                    {canUndo && <button type="button" disabled={busy} onClick={() => undo(r, false)} className="min-h-11 px-2 text-xs font-semibold text-slate-500 hover:text-red-600 inline-flex items-center gap-1"><Undo2 size={13} /> Reverse</button>}
+                                    {canUndo && r.batch_id && <button type="button" disabled={busy} onClick={() => undo(r, true)} className="min-h-11 px-2 text-xs font-semibold text-slate-500 hover:text-red-600">Whole batch</button>}
                                 </span>
                             </div>
                         )
                     })}
-                    {rows.length < (data?.total ?? 0) && <button type="button" disabled={busy} onClick={more} className="w-full min-h-[44px] text-sm font-semibold text-[#0369a1]">{busy ? 'Loading…' : `Load more (${(data?.total ?? 0) - rows.length} remaining)`}</button>}
+                    {rows.length < (data?.total ?? 0) && <button type="button" disabled={busy} onClick={more} className="w-full min-h-11 text-sm font-semibold text-[#0369a1]">{busy ? 'Loading…' : `Load more (${(data?.total ?? 0) - rows.length} remaining)`}</button>}
                 </div>
             )}
         </Panel>

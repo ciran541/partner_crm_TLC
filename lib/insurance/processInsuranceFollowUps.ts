@@ -30,15 +30,17 @@ export interface InsuranceFollowUpResult {
     processed: number
     privyrSent: number
     emailsSent: number
+    /** Not sent: the case owner's account is disabled (agent left). Audit 6.4. */
+    held: number
     errors: string[]
 }
 
-interface Agent { name: string; mobile: string | null; email: string | null; orgId: string }
+interface Agent { name: string; mobile: string | null; email: string | null; orgId: string; disabled: boolean }
 
 export async function processInsuranceFollowUps(): Promise<InsuranceFollowUpResult> {
     const admin = createAdminClient()
     const today = todaySgt()
-    const result: InsuranceFollowUpResult = { processed: 0, privyrSent: 0, emailsSent: 0, errors: [] }
+    const result: InsuranceFollowUpResult = { processed: 0, privyrSent: 0, emailsSent: 0, held: 0, errors: [] }
 
     const { data: cases, error } = await admin
         .from('cases')
@@ -73,6 +75,7 @@ export async function processInsuranceFollowUps(): Promise<InsuranceFollowUpResu
             mobile: profile?.mobile ?? null,
             email: auth?.user?.email ?? null,
             orgId: orgIdOf(profile as { org_id?: string } | null),
+            disabled: profile?.status === 'disabled',
         }
         agents.set(id, agent)
         return agent
@@ -80,6 +83,22 @@ export async function processInsuranceFollowUps(): Promise<InsuranceFollowUpResu
 
     for (const c of cases ?? []) {
         if (!reminderDue(c, today)) continue
+
+        // An agent who has left (account disabled) must not be named to their
+        // client as the person to contact. Hold it, unsent and unmarked: if the
+        // account is re-activated within the catch-up window it still goes out.
+        let owner: Agent
+        try {
+            owner = await agentFor(c.created_by)
+        } catch (err) {
+            result.errors.push(`Agent lookup (case ${c.id}): ${String(err)}`)
+            continue
+        }
+        if (owner.disabled) {
+            result.held++
+            result.errors.push(`Held (case ${c.id}): the agent's account is disabled. Reassign the case to send it.`)
+            continue
+        }
         result.processed++
 
         const cw = (c.closed_won_data ?? {}) as ClosedWonData
@@ -113,7 +132,7 @@ export async function processInsuranceFollowUps(): Promise<InsuranceFollowUpResu
 
         if (c.client_email?.trim()) {
             try {
-                const agent = await agentFor(c.created_by)
+                const agent = owner
                 const { settings } = await loadOrgSettings(agent.orgId)
                 await sendClientLoanReminder({
                     to: c.client_email.trim(),

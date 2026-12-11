@@ -208,7 +208,7 @@ function SettingsScreen({ loaded }: { loaded: Loaded }) {
                         return (
                             <li key={s.key} className="shrink-0">
                                 <button type="button" onClick={() => go(s.key)} aria-current={active ? 'page' : undefined}
-                                    className={`w-full min-h-[44px] flex items-center gap-2.5 px-3 rounded-lg text-sm font-semibold whitespace-nowrap transition-colors ${
+                                    className={`w-full min-h-11 flex items-center gap-2.5 px-3 rounded-lg text-sm font-semibold whitespace-nowrap transition-colors ${
                                         active ? 'bg-white text-[#052d4a] shadow-sm border border-slate-200' : 'text-slate-500 hover:text-slate-800 hover:bg-white/60'}`}>
                                     <Icon size={16} className={active ? 'text-[#03a9e7]' : 'text-slate-400'} />
                                     <span className="flex-1 text-left">{s.label}</span>
@@ -299,8 +299,8 @@ function SettingsScreen({ loaded }: { loaded: Loaded }) {
                             {saveError ?? problem ?? (justSaved ? <span className="inline-flex items-center gap-1"><Check size={15} /> Saved</span>
                                 : changes.length ? `${changes.length} unsaved change${changes.length === 1 ? '' : 's'}` : 'All changes saved')}
                         </p>
-                        {dirty && <button type="button" onClick={() => discard()} disabled={saving} className="min-h-[44px] px-4 rounded-lg text-sm font-semibold text-slate-600 hover:bg-slate-100">Discard</button>}
-                        <button type="button" className="btn-primary min-h-[44px]" disabled={saving || !!problem || !changes.length} onClick={save}>
+                        {dirty && <button type="button" onClick={() => discard()} disabled={saving} className="min-h-11 px-4 rounded-lg text-sm font-semibold text-slate-600 hover:bg-slate-100">Discard</button>}
+                        <button type="button" className="btn-primary min-h-11" disabled={saving || !!problem || !changes.length} onClick={save}>
                             {saving ? 'Saving…' : 'Save changes'}
                         </button>
                     </footer>
@@ -361,7 +361,7 @@ function Affix({ id, value, onChange, prefix, suffix, invalid, numeric }: {
 function Switch({ checked, onChange, label, disabled, title }: { checked: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean; title?: string }) {
     return (
         <button type="button" role="switch" aria-checked={checked} aria-label={label} title={title} disabled={disabled} onClick={() => onChange(!checked)}
-            className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center disabled:opacity-40 disabled:cursor-not-allowed">
+            className="min-h-11 min-w-11 inline-flex items-center justify-center disabled:opacity-40 disabled:cursor-not-allowed">
             <span className={`relative w-10 h-6 rounded-full transition-colors ${checked ? 'bg-[#03a9e7]' : 'bg-slate-300'}`}>
                 <span className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform ${checked ? 'translate-x-4' : ''}`} />
             </span>
@@ -439,7 +439,7 @@ function SourcesEditor({ sources, onChange }: { sources: LeadSourceSetting[]; on
                     Hidden sources aren’t offered for new cases but stay on existing ones and in the Dashboard. Sources can’t be deleted, because cases use them.</p>
                 <button type="button" disabled={sources.length >= SOURCES_MAX}
                     onClick={() => onChange([...sources, { value: '', label: '', includes: '', active: true }])}
-                    className="inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-lg border border-slate-200 bg-white text-sm font-semibold text-[#0369a1] hover:bg-slate-50 disabled:opacity-40">
+                    className="inline-flex items-center gap-1.5 min-h-11 px-4 rounded-lg border border-slate-200 bg-white text-sm font-semibold text-[#0369a1] hover:bg-slate-50 disabled:opacity-40">
                     <Plus size={16} /> Add lead source
                 </button>
             </div>
@@ -483,7 +483,7 @@ function ReminderEditor({ value, defaults, companyName, onChange }: {
                     )
                 })}
                 <details className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
-                    <summary className="cursor-pointer font-semibold text-slate-700 min-h-[32px] flex items-center">Placeholders you can use</summary>
+                    <summary className="cursor-pointer font-semibold text-slate-700 min-h-8 flex items-center">Placeholders you can use</summary>
                     <ul className="mt-2 space-y-1">
                         {REMINDER_PLACEHOLDERS.map(p => <li key={p.key}><code className="text-[#0369a1]">{`{${p.key}}`}</code> {p.help}</li>)}
                     </ul>
@@ -499,7 +499,7 @@ function ReminderEditor({ value, defaults, companyName, onChange }: {
                         <p><span className="text-slate-400">Subject</span> <span className="font-semibold text-slate-700">{preview?.subject}</span></p>
                     </div>
                     {/* Sandboxed: renders the real email HTML, no scripts, no access to HUB. */}
-                    {preview && <iframe title="Email preview" sandbox="" srcDoc={preview.html} className="w-full h-[560px] block bg-slate-50" />}
+                    {preview && <iframe title="Email preview" sandbox="" srcDoc={preview.html} className="w-full h-140 block bg-slate-50" />}
                 </div>
             </div>
         </div>
@@ -534,11 +534,11 @@ function SubmissionEditor({ value, defaults, onChange }: {
                         const mode = value.modes[key] ?? 'tbc'
                         return (
                             <li key={b.id} className="flex flex-wrap items-center gap-2 px-3 py-2">
-                                <span className="flex-1 min-w-[140px] text-sm font-semibold text-slate-700">{b.name}</span>
+                                <span className="flex-1 min-w-35 text-sm font-semibold text-slate-700">{b.name}</span>
                                 <div role="radiogroup" aria-label={`How ${b.name} takes applications`} className="inline-flex rounded-lg border border-slate-200 overflow-hidden">
                                     {SUBMISSION_MODES.map(m => (
                                         <button key={m.value} type="button" role="radio" aria-checked={mode === m.value} title={m.help} onClick={() => setMode(key, m.value)}
-                                            className={`min-h-[40px] px-3 text-xs font-semibold ${mode === m.value ? 'bg-[#052d4a] text-white' : 'bg-white text-slate-500 hover:bg-slate-50'}`}>
+                                            className={`min-h-10 px-3 text-xs font-semibold ${mode === m.value ? 'bg-[#052d4a] text-white' : 'bg-white text-slate-500 hover:bg-slate-50'}`}>
                                             {m.label}
                                         </button>
                                     ))}
@@ -566,7 +566,7 @@ function SubmissionEditor({ value, defaults, onChange }: {
                 ))}
             </ol>
             <button type="button" disabled={steps.length >= SUBMISSION_STEPS_MAX} onClick={() => setSteps([...steps, ''])}
-                className="mt-3 inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-lg border border-slate-200 bg-white text-sm font-semibold text-[#0369a1] hover:bg-slate-50 disabled:opacity-40">
+                className="mt-3 inline-flex items-center gap-1.5 min-h-11 px-4 rounded-lg border border-slate-200 bg-white text-sm font-semibold text-[#0369a1] hover:bg-slate-50 disabled:opacity-40">
                 <Plus size={16} /> Add step
             </button>
             <div className="mt-4 rounded-lg border border-slate-200 bg-slate-50 p-3">
@@ -620,9 +620,9 @@ function BanksEditor() {
     return (
         <div className="py-5 space-y-4">
             <form className="flex flex-wrap gap-2" onSubmit={e => { e.preventDefault(); void add() }}>
-                <input aria-label="New bank name" className={`${FIELD} flex-1 min-w-[200px]`} maxLength={60} placeholder="Add a bank, e.g. GXS Bank"
+                <input aria-label="New bank name" className={`${FIELD} flex-1 min-w-50`} maxLength={60} placeholder="Add a bank, e.g. GXS Bank"
                     value={newName} onChange={e => setNewName(e.target.value)} />
-                <button type="submit" disabled={busy || !newName.trim()} className="btn-primary min-h-[44px] inline-flex items-center gap-1.5"><Plus size={16} /> Add bank</button>
+                <button type="submit" disabled={busy || !newName.trim()} className="btn-primary min-h-11 inline-flex items-center gap-1.5"><Plus size={16} /> Add bank</button>
             </form>
             {actionError && <p role="alert" className="text-sm text-red-600">{actionError}</p>}
 

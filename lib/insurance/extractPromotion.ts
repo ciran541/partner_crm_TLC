@@ -24,6 +24,7 @@ import type { CaseType } from '@/lib/types/insurance'
 import type { ExtractedPromotion, PromotionTier } from '@/lib/types/promotions'
 import { PROMO_AUDIENCES, BENEFIT_TYPES, WINDOW_BASES } from '@/lib/types/promotions'
 import { callClaude } from '@/lib/ai/claude'
+import { todaySgt } from '@/lib/shared/dates'
 
 const SYSTEM_INSTRUCTION = `You convert a Singapore bank's promotion message (sent to mortgage broker partners over email or WhatsApp) into STRUCTURED promotion data.
 
@@ -88,7 +89,7 @@ export async function extractPromotions(text: string, bank: string): Promise<Ext
     const { text: raw } = await callClaude({
         label: 'extractPromotions',
         system: SYSTEM_INSTRUCTION,
-        user: `Bank: ${bank}\nToday's date: ${new Date().toISOString().slice(0, 10)}\n\nPaste:\n${text.trim()}`,
+        user: `Bank: ${bank}\nToday's date: ${todaySgt()}\n\nPaste:\n${text.trim()}`,
         maxTokens: 12000,   // includes thinking
         thinking: 'medium',
         timeoutMs: 55000,

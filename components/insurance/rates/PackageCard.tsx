@@ -73,7 +73,7 @@ function RatePath({ pkg, sora }: { pkg: MortgagePackage; sora: SoraRates | null 
                     title={s.inLockin ? 'Within the lock-in' : undefined}
                     className={`relative flex-1 min-w-0 px-2.5 pt-2 pb-1.5 ${i > 0 ? 'border-l border-slate-200/80' : ''} ${s.thereafter ? 'bg-white' : ''}`}>
                     {/* Lock-in years carry a thin accent along the top. */}
-                    {s.inLockin && <span className="absolute inset-x-0 top-0 h-[2px] bg-[#03a9e7]/70" />}
+                    {s.inLockin && <span className="absolute inset-x-0 top-0 h-0.5 bg-[#03a9e7]/70" />}
                     <p className="text-[9.5px] font-semibold uppercase tracking-wider text-slate-400">{s.label}</p>
                     <p className={`text-[13px] font-semibold tabular-nums leading-tight mt-0.5 ${s.thereafter ? 'text-slate-500' : 'text-[#052d4a]'}`}>
                         {s.rate != null ? `${s.rate.toFixed(2)}%` : '—'}
@@ -259,7 +259,7 @@ export default function PackageCard({
                             <ul className="space-y-1.5">
                                 {pkg.features.map((f, i) => (
                                     <li key={i} className="flex gap-2 leading-snug">
-                                        <span className="mt-[5px] w-1.5 h-1.5 rounded-full bg-[#03a9e7]/60 shrink-0" />
+                                        <span className="mt-1.25 w-1.5 h-1.5 rounded-full bg-[#03a9e7]/60 shrink-0" />
                                         <span>{f}</span>
                                     </li>
                                 ))}

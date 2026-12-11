@@ -20,7 +20,7 @@ export default function LegalPage() {
     const [view, setView] = useState<View>('panel')
 
     return (
-        <div className="max-w-[1100px] mx-auto">
+        <div className="max-w-275 mx-auto">
             {/* Header */}
             <header className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between mb-8">
                 <div>
@@ -171,11 +171,11 @@ function PriceView() {
                     <table className="w-full text-sm border-separate border-spacing-0">
                         <thead>
                             <tr>
-                                <th className="sticky left-0 z-20 bg-white text-left px-5 py-4 text-[12px] font-medium text-slate-400 min-w-[180px] border-b border-slate-100">
+                                <th className="sticky left-0 z-20 bg-white text-left px-5 py-4 text-[12px] font-medium text-slate-400 min-w-45 border-b border-slate-100">
                                     Fee type
                                 </th>
                                 {LAW_FIRMS.map(f => (
-                                    <th key={f.name} className="text-left px-4 py-4 text-[13px] font-semibold text-slate-800 min-w-[150px] align-bottom border-b border-slate-100">
+                                    <th key={f.name} className="text-left px-4 py-4 text-[13px] font-semibold text-slate-800 min-w-37.5 align-bottom border-b border-slate-100">
                                         {f.name}
                                     </th>
                                 ))}

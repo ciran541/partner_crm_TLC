@@ -13,11 +13,14 @@ import { NextResponse } from 'next/server'
  *          client loop or a script can't run up a bill unbounded.
  *  heavy — authenticated endpoints that burn serious compute per call
  *          (compare-pdf launches chromium, ~1GB and multiple seconds).
+ *  email — authenticated endpoints that email a CLIENT (doc requests). Far
+ *          above a real day's use; stops a loop from spamming clients.
  */
 const TIERS = {
     auth: { tokens: 5, window: '10 m' },
     ai: { tokens: 30, window: '1 h' },
     heavy: { tokens: 20, window: '1 h' },
+    email: { tokens: 30, window: '1 h' },
 } as const
 
 export type RateLimitTier = keyof typeof TIERS
@@ -175,6 +178,31 @@ export async function checkWindow(name: string, tokens: number, window: Window, 
         console.error('[rateLimit] limiter unreachable — allowing request unthrottled', err)
         return null
     }
+}
+
+/**
+ * Per-item cooldown, e.g. "don't email this case's client the same thing twice
+ * within a minute" (a double-tap on a slow iPad). Returns a 429 response while
+ * `key` is cooling down, else null and starts the cooldown. Fail-open like the
+ * other limits: no Upstash or Upstash down = always allowed. Call
+ * releaseCooldown(key) if the action then fails, so the agent can retry at once.
+ */
+export async function claimCooldown(key: string, ttlSeconds: number, message: string): Promise<NextResponse | null> {
+    const client = getRedis()
+    if (!client) return null
+    try {
+        const claimed = (await client.set(`cooldown:${key}`, 1, { nx: true, ex: ttlSeconds })) === 'OK'
+        return claimed ? null : NextResponse.json({ error: message }, { status: 429 })
+    } catch (err) {
+        console.error('[rateLimit] cooldown check failed — allowing', err)
+        return null
+    }
+}
+
+export async function releaseCooldown(key: string): Promise<void> {
+    const client = getRedis()
+    if (!client) return
+    try { await client.del(`cooldown:${key}`) } catch { /* expires by itself */ }
 }
 
 /**

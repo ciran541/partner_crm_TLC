@@ -443,11 +443,20 @@ export default function PurchaseWorkflowPanel({
                                 const hasSC = borrowers.some(b => (b.residency ?? 'singaporean') === 'singaporean')
                                 const hasPR = borrowers.some(b => b.residency === 'pr')
                                 const hasForeigner = borrowers.some(b => b.residency === 'foreigner')
-                                if (data.married && hasSC && (hasPR || hasForeigner)) {
+                                // The calculation decides; the hint only explains it.
+                                if (data.married && hasSC && (hasPR || hasForeigner) && computation.absdRemission) {
                                     return (
                                         <p className="text-[11px] text-emerald-700 mt-1.5 flex items-start gap-1.5">
                                             <Info size={12} className="shrink-0 mt-0.5 text-emerald-500" />
-                                            Married couple with SC — SC ABSD rates apply (remission available). ABSD is paid upfront and refunded after meeting conditions.
+                                            Married couple with SC buying their first home — SC ABSD rates apply (remission available). ABSD is paid upfront and refunded after meeting conditions.
+                                        </p>
+                                    )
+                                }
+                                if (data.married && hasSC && (hasPR || hasForeigner)) {
+                                    return (
+                                        <p className="text-[11px] text-amber-700 mt-1.5 flex items-start gap-1.5">
+                                            <AlertTriangle size={12} className="shrink-0 mt-0.5" />
+                                            Not their first home — the married-couple remission doesn&apos;t apply. The {hasForeigner ? 'foreigner (60%)' : 'PR (30%/35%)'} ABSD rate applies to the full purchase price.
                                         </p>
                                     )
                                 }
@@ -1177,7 +1186,7 @@ export default function PurchaseWorkflowPanel({
                                             const isLast = i === lockInCards.length - 1
                                             if (isLast) {
                                                 return (
-                                                    <div key={year} className="flex-1 min-w-[120px] rounded-xl p-3.5 text-white"
+                                                    <div key={year} className="flex-1 min-w-30 rounded-xl p-3.5 text-white"
                                                         style={{ background: 'linear-gradient(135deg, #052d4a 0%, #0a4a7a 100%)' }}>
                                                         <p className="text-[10px] font-bold text-sky-300 uppercase tracking-wide">Total Int · Yr {year}</p>
                                                         <p className="text-lg font-black mt-1">{value != null ? money(value) : '—'}</p>
@@ -1186,7 +1195,7 @@ export default function PurchaseWorkflowPanel({
                                                 )
                                             }
                                             return (
-                                                <div key={year} className="flex-1 min-w-[100px] card p-3">
+                                                <div key={year} className="flex-1 min-w-25 card p-3">
                                                     <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wide">Int · Yr {year}</p>
                                                     <p className="text-base font-bold text-[#052d4a] mt-0.5">{value != null ? money(value) : '—'}</p>
                                                     {instalment != null && <p className="text-[10px] text-slate-400 mt-0.5">{money(instalment)}</p>}
@@ -2046,7 +2055,7 @@ function NextStepCard({
     clientEmail, onSendReport, sendingReport, reportSent, reportError,
 }: NextStepProps) {
     return (
-        <div className="rounded-xl border-2 border-[#052d4a]/15 bg-gradient-to-b from-slate-50 to-white p-5 space-y-4">
+        <div className="rounded-xl border-2 border-[#052d4a]/15 bg-linear-to-b from-slate-50 to-white p-5 space-y-4">
             <p className="text-sm font-bold text-[#052d4a] flex items-center gap-2">
                 <ArrowRight size={16} className="text-[#03a9e7]" /> Next step
             </p>

@@ -22,7 +22,7 @@ export default function AiSpendPage() {
 
     const title = (
         <PageTitle icon={Sparkles} title="AI Spend" subtitle="Estimated from usage, in US dollars. Gemini counts as free. Your Claude Console bill is the final figure."
-            action={<a href="https://platform.claude.com" target="_blank" rel="noopener noreferrer" className="min-h-[44px] px-4 rounded-lg border border-slate-200 bg-white text-sm font-semibold text-[#0369a1] inline-flex items-center gap-2">Claude Console <ExternalLink size={14} /></a>} />
+            action={<a href="https://platform.claude.com" target="_blank" rel="noopener noreferrer" className="min-h-11 px-4 rounded-lg border border-slate-200 bg-white text-sm font-semibold text-[#0369a1] inline-flex items-center gap-2">Claude Console <ExternalLink size={14} /></a>} />
     )
     if (error && !data) return <div className="space-y-5">{title}<ErrorBox message={error} /></div>
     if (!data) return <div className="space-y-5">{title}<Skeleton height={320} radius={14} /></div>
@@ -92,7 +92,7 @@ export default function AiSpendPage() {
                         </ul>
                     </Panel>
                     {!isMonth && <Panel title="By day" subtitle="Newest first">
-                        <ul className="divide-y divide-slate-100 max-h-[420px] overflow-y-auto">
+                        <ul className="divide-y divide-slate-100 max-h-105 overflow-y-auto">
                             {days.map(d => <Line key={d.key} label={day(d.key)} sub={`${callsText(d.calls)}${d.failed > 0 ? `, ${num(d.failed)} failed` : ''}`} cost={d.cost} />)}
                         </ul>
                     </Panel>}

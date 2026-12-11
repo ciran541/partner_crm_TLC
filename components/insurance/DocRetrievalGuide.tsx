@@ -135,7 +135,7 @@ export default function DocRetrievalGuide({ onlyDocIds, embedded }: Props) {
             {/* Lightbox */}
             {lightbox && (
                 <div
-                    className="fixed inset-0 z-[60] bg-black/80 flex items-center justify-center p-4"
+                    className="fixed inset-0 z-60 bg-black/80 flex items-center justify-center p-4"
                     onClick={() => setLightbox(null)}
                 >
                     <button type="button" aria-label="Close"

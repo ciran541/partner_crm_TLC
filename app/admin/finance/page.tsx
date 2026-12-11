@@ -120,7 +120,7 @@ function Ageing({ title, o }: { title: string; o: Owed }) {
                 <p className="text-sm font-bold text-[#052d4a]">{title}</p>
                 <p className="text-lg font-extrabold text-[#052d4a]">{money(o.amount)} <span className="text-xs font-medium text-slate-500">{o.cases} case{o.cases === 1 ? '' : 's'}</span></p>
             </div>
-            {o.amount > 0 && <div className="flex h-3 rounded-full overflow-hidden gap-[2px]">{parts.map(p => p.v > 0 && <div key={p.l} style={{ width: `${(p.v / o.amount) * 100}%`, background: p.c }} />)}</div>}
+            {o.amount > 0 && <div className="flex h-3 rounded-full overflow-hidden gap-0.5">{parts.map(p => p.v > 0 && <div key={p.l} style={{ width: `${(p.v / o.amount) * 100}%`, background: p.c }} />)}</div>}
             <div className="flex gap-x-4 gap-y-1 flex-wrap text-xs text-slate-600">
                 {parts.map(p => <span key={p.l} className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full" style={{ background: p.c }} />{p.l} {money(p.v)}</span>)}
             </div>

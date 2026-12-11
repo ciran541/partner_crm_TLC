@@ -318,7 +318,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
                     >
                         <item.icon size={22} />
                         {showDot && (
-                            <span className="absolute top-1.5 right-3 min-w-[16px] h-4 px-1 rounded-full bg-red-500 text-white text-[9px] font-bold leading-4 text-center">
+                            <span className="absolute top-1.5 right-3 min-w-4 h-4 px-1 rounded-full bg-red-500 text-white text-[9px] font-bold leading-4 text-center">
                                 {overdueCount > 9 ? '9+' : overdueCount}
                             </span>
                         )}
@@ -337,7 +337,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
                         <item.icon size={20} />
                         <span className="flex-1">{item.name}</span>
                         {item.href === ACTION_CENTRE_HREF && overdueCount > 0 && (
-                            <span className="text-[10px] font-bold text-white bg-red-500 rounded-full px-1.5 min-w-[18px] text-center leading-[18px]"
+                            <span className="text-[10px] font-bold text-white bg-red-500 rounded-full px-1.5 min-w-4.5 text-center leading-4.5"
                                 title={`${overdueCount} overdue follow-up${overdueCount === 1 ? '' : 's'}`}>
                                 {overdueCount > 99 ? '99+' : overdueCount}
                             </span>
@@ -650,14 +650,14 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
             {/* Page Content */}
             {/* Internal screens get the navy theme (globals.css .theme-internal). */}
             <div
-                className={`md:pl-[var(--sidebar-w)] transition-[padding] duration-200 ${internalActive ? 'theme-internal' : ''}`}
+                className={`md:pl-(--sidebar-w) transition-[padding] duration-200 ${internalActive ? 'theme-internal' : ''}`}
                 style={{ ['--sidebar-w' as string]: `${rail ? RAIL_WIDTH : SIDEBAR_WIDTH}px` }}
             >
                 <div
                     className="px-4 pt-[calc(64px+env(safe-area-inset-top))] pb-[calc(72px+env(safe-area-inset-bottom))] md:px-8 md:py-7"
                     style={{ minHeight: '100dvh' }}
                 >
-                    <div className="max-w-[1200px] mx-auto">{children}</div>
+                    <div className="max-w-300 mx-auto">{children}</div>
                 </div>
             </div>
         </div>

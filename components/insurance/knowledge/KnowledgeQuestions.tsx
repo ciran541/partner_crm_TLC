@@ -30,7 +30,7 @@ export function NotCovered({ groups, onWrite, onDismiss }: {
                 {groups.map(g => (
                     <li key={g.ids[0]} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3.5">
                         <div className="min-w-0 flex-1 basis-64">
-                            <p className="text-[15px] font-semibold text-[#052d4a] break-words">{g.question}</p>
+                            <p className="text-[15px] font-semibold text-[#052d4a] wrap-break-word">{g.question}</p>
                             <p className="text-xs text-slate-500 mt-0.5">{asked(g)}</p>
                         </div>
                         <div className="flex items-center gap-1.5">
@@ -88,7 +88,7 @@ function CheckCard({ g, articles, onSaveAsArticle, onFixArticle, onRewrite, onWr
                 {g.down > 0 && <span className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 bg-red-50 text-red-700"><ThumbsDown size={13} /> {g.down} marked wrong</span>}
                 {g.up > 0 && <span className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 bg-emerald-50 text-emerald-700"><ThumbsUp size={13} /> {g.up} marked correct</span>}
             </div>
-            <h2 className="text-base font-bold text-[#052d4a] break-words">{g.question}</h2>
+            <h2 className="text-base font-bold text-[#052d4a] wrap-break-word">{g.question}</h2>
             <p className="text-xs text-slate-500 mt-0.5">{ai ? asked(g) : `Last on ${when(g.lastAsked)}`}</p>
             <p className="text-[15px] text-slate-700 whitespace-pre-line leading-relaxed mt-3">{g.answer ?? 'The answer was not stored. Ask the question again to see it.'}</p>
 

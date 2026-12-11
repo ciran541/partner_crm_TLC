@@ -26,7 +26,7 @@ export default function LoadMore({ hasMore, loading, failed, onLoad, auto = true
     if (!hasMore) return null
     return (
         <button ref={ref} type="button" onClick={onLoad} disabled={loading}
-            className="mt-1 w-full min-h-[44px] text-xs font-semibold rounded-lg bg-white border border-slate-200 text-[#0369a1] hover:bg-slate-50 disabled:text-slate-400">
+            className="mt-1 w-full min-h-11 text-xs font-semibold rounded-lg bg-white border border-slate-200 text-[#0369a1] hover:bg-slate-50 disabled:text-slate-400">
             {loading ? 'Loading…' : failed ? 'Couldn’t load more. Try again' : `Load more${remaining && remaining > 0 ? ` (${remaining} remaining)` : ''}`}
         </button>
     )

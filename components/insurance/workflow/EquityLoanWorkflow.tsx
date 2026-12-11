@@ -1084,13 +1084,13 @@ export default function EquityLoanWorkflowPanel({
                                 {cards.map(({ year, value, instalment }, i) => {
                                     const isLast = i === cards.length - 1
                                     return isLast ? (
-                                        <div key={year} className="flex-1 min-w-[120px] rounded-xl border-2 border-[#052d4a] bg-[#052d4a] text-white px-4 py-3">
+                                        <div key={year} className="flex-1 min-w-30 rounded-xl border-2 border-[#052d4a] bg-[#052d4a] text-white px-4 py-3">
                                             <p className="text-[10px] font-bold uppercase tracking-wide opacity-70">Total Int · Yr {year}</p>
                                             <p className="text-xl font-black mt-0.5">{value != null ? money2(value) : '—'}</p>
                                             {instalment != null && <p className="text-[11px] opacity-60 mt-0.5">{money2(instalment)}</p>}
                                         </div>
                                     ) : (
-                                        <div key={year} className="flex-1 min-w-[100px] rounded-xl border border-slate-200 bg-white px-4 py-3">
+                                        <div key={year} className="flex-1 min-w-25 rounded-xl border border-slate-200 bg-white px-4 py-3">
                                             <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Int · Yr {year}</p>
                                             <p className="text-lg font-black text-[#052d4a] mt-0.5">{value != null ? money2(value) : '—'}</p>
                                             {instalment != null && <p className="text-[11px] text-slate-400 mt-0.5">{money2(instalment)}</p>}
@@ -1571,7 +1571,7 @@ export default function EquityLoanWorkflowPanel({
             })()}
 
             {/* Next step — present / email the client report */}
-            <div className="rounded-xl border-2 border-[#052d4a]/15 bg-gradient-to-b from-slate-50 to-white p-5 space-y-3">
+            <div className="rounded-xl border-2 border-[#052d4a]/15 bg-linear-to-b from-slate-50 to-white p-5 space-y-3">
                 <p className="text-sm font-bold text-[#052d4a] flex items-center gap-2">
                     <ArrowRight size={16} className="text-[#03a9e7]" /> Next step
                 </p>
@@ -1720,7 +1720,7 @@ function CheckRow({ label, checked, onToggle }: { label: string; checked: boolea
     return (
         <label className="flex items-center gap-3 cursor-pointer select-none group">
             <div onClick={onToggle}
-                className={`w-5 h-5 rounded border-2 flex items-center justify-center transition-all cursor-pointer flex-shrink-0 ${
+                className={`w-5 h-5 rounded border-2 flex items-center justify-center transition-all cursor-pointer shrink-0 ${
                     checked ? 'bg-[#052d4a] border-[#052d4a]' : 'border-slate-300 bg-white group-hover:border-[#03a9e7]'
                 }`}>
                 {checked && <CheckCircle2 size={12} className="text-white" />}

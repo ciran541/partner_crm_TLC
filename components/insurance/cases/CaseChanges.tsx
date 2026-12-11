@@ -14,7 +14,7 @@ export function ChangeList({ edit }: { edit: AdminEdit }) {
         <>
             {edit.mode === 'reopen' && <p>Sent back to the agent</p>}
             {Object.entries(edit.changes ?? {}).map(([k, v]) => (
-                <p key={k} className="break-words"><span className="font-semibold">{caseFieldLabel(k)}:</span> <span className="text-slate-500">{caseFieldValue(v.from, leadSources)}</span> → {caseFieldValue(v.to, leadSources)}</p>
+                <p key={k} className="wrap-break-word"><span className="font-semibold">{caseFieldLabel(k)}:</span> <span className="text-slate-500">{caseFieldValue(v.from, leadSources)}</span> → {caseFieldValue(v.to, leadSources)}</p>
             ))}
             {!!edit.fee && <p className="text-red-600">${edit.fee} correction fee</p>}
             {edit.reason && <p className="italic">&ldquo;{edit.reason}&rdquo;</p>}

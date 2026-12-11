@@ -3,7 +3,8 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { requirePropertyUser } from '@/lib/auth/requirePropertyUser'
 import { calculateCommission } from '@/lib/property/commission'
 import { projectAtLockinMaturity } from '@/lib/property/amortization'
-import type { CreatePropertyCaseInput } from '@/lib/types/property'
+import { createPropertyCaseSchema, firstIssue } from '@/lib/property/caseInput'
+import { addMonths } from '@/lib/insurance/followUps'
 import { syncCaseToSheets } from '@/lib/services/sheets-sync'
 import { syncFollowUpToCalendar } from '@/lib/google/syncFollowUp'
 
@@ -86,11 +87,19 @@ export async function POST(request: Request) {
 
     const admin = createAdminClient()
 
-    let body: CreatePropertyCaseInput
+    let raw: unknown
     try {
-        body = await request.json()
+        raw = await request.json()
     } catch {
         return NextResponse.json({ error: 'Invalid request body' }, { status: 400 })
+    }
+
+    // Types and ranges checked before anything is computed from them (audit 7.1):
+    // commission comes from outstanding_loan_amount, the follow-up from the LO date.
+    const parsed = createPropertyCaseSchema.safeParse(raw)
+    if (!parsed.success) {
+        const fields = Object.fromEntries(parsed.error.issues.map(i => [String(i.path[0] ?? 'body'), i.message]))
+        return NextResponse.json({ error: firstIssue(parsed.error), fields }, { status: 400 })
     }
 
     const {
@@ -100,19 +109,8 @@ export async function POST(request: Request) {
         followup_preference, letter_of_offer_date, lock_in_period,
         case_category, banker_name, property_type,
         package_type, free_conversion, fixed_years,
-        floating_rate_type,
-    } = body as Record<string, unknown> & typeof body
-
-    const year_rates = (body as any).year_rates as string[] | undefined
-
-    const errors: Record<string, string> = {}
-    if (!case_type) errors.case_type = 'Case type is required'
-    if (!client_name?.trim()) errors.client_name = 'Client name is required'
-    if (!client_mobile?.trim()) errors.client_mobile = 'Client mobile is required'
-
-    if (Object.keys(errors).length > 0) {
-        return NextResponse.json({ error: 'Validation failed', fields: errors }, { status: 400 })
-    }
+        floating_rate_type, year_rates,
+    } = parsed.data
 
     // Derive a single interest rate: prefer explicit value, fall back to first year rate
     const derived_interest_rate: number | undefined =
@@ -144,23 +142,12 @@ export async function POST(request: Request) {
         projectionData.projected_tlc_income = p.projectedTlcIncome
     }
 
-    // Compute follow-up date: LOO + lock_in_years − 2 months.
-    // Day is set to 1 before the month arithmetic, then restored clamped to
-    // the resulting month's last valid day — without this, e.g. an LOO of
-    // Jan 31 silently overflows to Dec 1 instead of Nov 30, since November
-    // only has 30 days and JS's Date.setMonth rolls overflow into the next
-    // month rather than clamping.
-    let follow_up_date: string | null = null
-    if (letter_of_offer_date && lock_in_period) {
-        const d = new Date(letter_of_offer_date as string)
-        const targetDay = d.getDate()
-        d.setDate(1)
-        d.setFullYear(d.getFullYear() + Number(lock_in_period))
-        d.setMonth(d.getMonth() - 2)
-        const lastDayOfMonth = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()
-        d.setDate(Math.min(targetDay, lastDayOfMonth))
-        follow_up_date = d.toISOString().split('T')[0]
-    }
+    // Compute follow-up date: LOO + lock_in_years − 2 months, on calendar dates
+    // only (addMonths clamps to the month's last day: an LOO of 31 Jan → 30 Nov).
+    // The old Date-object maths depended on the server's time zone (audit X.2).
+    const follow_up_date: string | null = letter_of_offer_date && lock_in_period
+        ? addMonths(letter_of_offer_date, lock_in_period * 12 - 2)
+        : null
 
     const { data: newCase, error: insertError } = await admin
         .from('property_cases')

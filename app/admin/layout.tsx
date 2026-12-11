@@ -173,7 +173,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
                         <li key={item.href}>
                             <Link href={item.href} title={compact ? title : undefined} aria-label={compact ? title : undefined}
                                 aria-current={active ? 'page' : undefined} onClick={() => setMenuOpen(false)}
-                                className={`sidebar-link min-h-[44px] text-sm ${compact ? 'justify-center' : ''} ${active ? 'active' : ''}`}
+                                className={`sidebar-link min-h-11 text-sm ${compact ? 'justify-center' : ''} ${active ? 'active' : ''}`}
                                 style={compact ? { paddingLeft: active ? 0 : 3, paddingRight: 0 } : undefined}>
                                 <item.icon size={compact ? 22 : 18} />
                                 {!compact && <span>{item.name}</span>}
@@ -214,7 +214,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
             {menuOpen && (
                 <div className="md:hidden fixed inset-0 z-50 flex">
                     <div className="absolute inset-0 bg-black/50" onClick={() => setMenuOpen(false)} />
-                    <aside className="relative w-[280px] max-w-[85vw] flex flex-col sidebar-container">
+                    <aside className="relative w-70 max-w-[85vw] flex flex-col sidebar-container">
                         <div className="p-4 flex items-center justify-between border-b border-white/10">
                             <span className="text-white font-bold">TLC HUB Admin</span>
                             <button onClick={() => setMenuOpen(false)} aria-label="Close menu" className="w-11 h-11 flex items-center justify-center text-slate-300"><X size={20} /></button>
@@ -256,9 +256,9 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
                 ) : footer}
             </aside>
 
-            <main className={`min-w-0 transition-[margin] duration-200 ${rail ? 'md:ml-[72px]' : 'md:ml-[260px]'}`}>
-                <div className="p-4 md:p-6 lg:p-8 pt-[72px] md:pt-6 lg:pt-8 w-full">
-                    <div className="max-w-[1200px] mx-auto">{children}</div>
+            <main className={`min-w-0 transition-[margin] duration-200 ${rail ? 'md:ml-18' : 'md:ml-65'}`}>
+                <div className="p-4 md:p-6 lg:p-8 pt-18 md:pt-6 lg:pt-8 w-full">
+                    <div className="max-w-300 mx-auto">{children}</div>
                 </div>
             </main>
         </div>

@@ -86,7 +86,7 @@ export default function DashboardLayout({
     return (
         <div className="flex min-h-screen bg-slate-50 relative">
             {/* Mobile Toggle - Top Bar for Mobile */}
-            <div className="md:hidden fixed top-0 left-0 right-0 h-16 bg-[#052d4a] border-b border-white/10 flex items-center px-4 z-[60]">
+            <div className="md:hidden fixed top-0 left-0 right-0 h-16 bg-[#052d4a] border-b border-white/10 flex items-center px-4 z-60">
                 <button
                     onClick={() => setSidebarOpen(!sidebarOpen)}
                     className="p-2 text-white hover:bg-white/10 rounded-lg transition-colors"
@@ -113,7 +113,7 @@ export default function DashboardLayout({
 
             {/* Sidebar */}
             <aside
-                className={`sidebar-container fixed inset-y-0 left-0 z-50 w-[260px] transform transition-transform duration-300 ease-in-out md:translate-x-0 ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'
+                className={`sidebar-container fixed inset-y-0 left-0 z-50 w-65 transform transition-transform duration-300 ease-in-out md:translate-x-0 ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'
                     }`}
             >
                 {/* Brand Header */}
@@ -182,10 +182,10 @@ export default function DashboardLayout({
             </aside>
 
             {/* Main Content Area */}
-            <main className={`flex-1 transition-all duration-300 ease-in-out min-w-0 ${sidebarOpen ? 'md:ml-[260px]' : 'ml-0'
+            <main className={`flex-1 transition-all duration-300 ease-in-out min-w-0 ${sidebarOpen ? 'md:ml-65' : 'ml-0'
                 }`}>
                 <div className={`${pathname === '/dashboard/rates' ? 'h-screen overflow-hidden p-0' : 'p-4 md:p-8 pt-20 md:pt-8'} w-full`}>
-                    <div className={`${pathname === '/dashboard/rates' ? 'h-full flex flex-col' : 'max-w-[1200px] mx-auto'}`}>
+                    <div className={`${pathname === '/dashboard/rates' ? 'h-full flex flex-col' : 'max-w-300 mx-auto'}`}>
                         {children}
                     </div>
                 </div>

@@ -88,7 +88,7 @@ function Field({ label, value }: { label: string; value?: string | null }) {
     return (
         <div>
             <dt className="text-[11px] font-semibold text-slate-400 uppercase tracking-wide">{label}</dt>
-            <dd className="text-sm font-semibold mt-0.5 break-words text-slate-800">{value || '—'}</dd>
+            <dd className="text-sm font-semibold mt-0.5 wrap-break-word text-slate-800">{value || '—'}</dd>
         </div>
     )
 }
@@ -181,11 +181,11 @@ export default function AdminInsuranceCaseDetail() {
                     </div>
                     <div className="flex items-center gap-2 flex-wrap">
                         <span className="inline-flex px-2.5 py-1 rounded-full text-xs font-semibold" style={{ color: badge.text, background: badge.bg }}>{stageLabel(c.stage)}</span>
-                        <button type="button" onClick={() => setEditing(true)} className="min-h-[44px] px-4 rounded-xl bg-[#052d4a] text-white text-sm font-bold">Edit case</button>
-                        <button type="button" onClick={() => router.push(`/admin/insurance/cases/${id}/workflow`)} className="min-h-[44px] px-4 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-slate-600">Edit workflow</button>
+                        <button type="button" onClick={() => setEditing(true)} className="min-h-11 px-4 rounded-xl bg-[#052d4a] text-white text-sm font-bold">Edit case</button>
+                        <button type="button" onClick={() => router.push(`/admin/insurance/cases/${id}/workflow`)} className="min-h-11 px-4 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-slate-600">Edit workflow</button>
                         {isClosedWon && !paid && (
                             <button type="button" onClick={() => setCorrecting(true)}
-                                className="min-h-[44px] px-4 text-sm font-semibold rounded-xl border border-red-200 text-red-600 bg-white hover:bg-red-50 transition-colors">
+                                className="min-h-11 px-4 text-sm font-semibold rounded-xl border border-red-200 text-red-600 bg-white hover:bg-red-50 transition-colors">
                                 Send back to agent
                             </button>
                         )}

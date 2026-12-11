@@ -7,6 +7,7 @@ import {
     Info, AlertCircle, ArrowRight, RefreshCw,
 } from 'lucide-react'
 import { formatDate } from '@/lib/utils/formatDate'
+import { getJson } from '@/lib/shared/getJson'
 import type { NotificationItem, NotificationType } from '@/app/api/property/notifications/route'
 
 const TYPE_CONFIG: Record<NotificationType, {
@@ -43,8 +44,9 @@ export default function PropertyNotificationsPage() {
     function load() {
         setLoading(true)
         setError(null)
-        fetch('/api/property/notifications')
-            .then(r => r.json())
+        // getJson throws on a failed response, so an error shows the error
+        // message instead of "no notifications" (audit X.1).
+        getJson<{ notifications?: NotificationItem[] }>('/api/property/notifications')
             .then(json => setNotifications(json.notifications ?? []))
             .catch(() => setError('Failed to load notifications. Please refresh.'))
             .finally(() => setLoading(false))

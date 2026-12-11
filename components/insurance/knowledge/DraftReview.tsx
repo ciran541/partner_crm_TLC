@@ -114,7 +114,7 @@ export default function DraftReview({ drafts: initial, sections, onClose, onChan
     }
 
     return (
-        <div className="fixed inset-0 z-[100] bg-[#f1f5f9] flex flex-col">
+        <div className="fixed inset-0 z-100 bg-[#f1f5f9] flex flex-col">
             <div className="bg-white border-b border-slate-200 px-4 sm:px-6 py-3 flex items-center gap-3">
                 <div className="min-w-0 flex-1">
                     <p className="text-lg font-bold text-[#052d4a]">Review</p>

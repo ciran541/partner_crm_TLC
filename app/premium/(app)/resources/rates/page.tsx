@@ -50,10 +50,10 @@ function ChartTooltip({ active, payload, label }: {
     const [y, m] = [parts[0], parts[1]]
     const vals = Object.fromEntries((payload ?? []).map(p => [p.dataKey, p.value]))
     return (
-        <div className="bg-white border border-slate-200 rounded-xl shadow-lg p-3 text-xs min-w-[200px]">
+        <div className="bg-white border border-slate-200 rounded-xl shadow-lg p-3 text-xs min-w-50">
             <p className="font-bold text-slate-700 mb-2">{MONTHS[parseInt(m, 10) - 1]} {y}</p>
             {SERIES.map(s => vals[s.key] != null && (
-                <div key={s.key} className="flex items-center justify-between gap-4 py-[3px]">
+                <div key={s.key} className="flex items-center justify-between gap-4 py-0.75">
                     <span className="flex items-center gap-1.5 text-slate-500">
                         <span className="w-2 h-2 rounded-full shrink-0" style={{ background: s.color }} />
                         {s.label}
@@ -72,7 +72,7 @@ function ChartLegend() {
         <div className="flex flex-wrap justify-center gap-x-6 gap-y-1.5 pt-4">
             {SERIES.map(s => (
                 <span key={s.key} className="flex items-center gap-2 text-xs text-slate-500">
-                    <span className="w-5 h-[2px] rounded-full inline-block" style={{ background: s.color }} />
+                    <span className="w-5 h-0.5 rounded-full inline-block" style={{ background: s.color }} />
                     {s.label}
                 </span>
             ))}
@@ -84,8 +84,8 @@ function StatCard({ label, value, sub, color }: {
     label: string; value: string; sub?: string; color: string
 }) {
     return (
-        <div className="card !p-4 relative overflow-hidden">
-            <div className="absolute left-0 top-3 bottom-3 w-[3px] rounded-r" style={{ background: color }} />
+        <div className="card p-4! relative overflow-hidden">
+            <div className="absolute left-0 top-3 bottom-3 w-0.75 rounded-r" style={{ background: color }} />
             <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-1.5 pl-3">{label}</p>
             <p className="text-[22px] font-bold text-[#052d4a] tabular-nums pl-3 leading-tight">{value}</p>
             {sub && <p className="text-xs text-slate-400 mt-1 pl-3">{sub}</p>}
@@ -177,7 +177,7 @@ export default function RatesPage() {
                 <StatCard label="US Fed Funds Rate"   value={pct(latestFed?.rate, 2)}       sub={fedSub}                color="#10b981" />
             </div>
 
-            <div className="card !p-5">
+            <div className="card p-5!">
                 <div className="flex items-center justify-between mb-5">
                     <p className="font-semibold text-sm text-[#052d4a]">SORA &amp; Fed Rate — Monthly averages</p>
                     <div className="flex items-center bg-slate-100 rounded-lg p-0.5 gap-0.5">

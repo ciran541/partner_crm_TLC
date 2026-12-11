@@ -122,7 +122,7 @@ export default function DomesticRatesPage() {
     return (
         <div>
             {/* Filter panel */}
-            <div className="card !p-5 mb-6">
+            <div className="card p-5! mb-6">
                 <p className="font-semibold text-sm text-[#052d4a] mb-4">Date Range</p>
 
                 <div className="grid grid-cols-2 gap-x-6 gap-y-3 mb-5 max-w-sm">
@@ -231,7 +231,7 @@ export default function DomesticRatesPage() {
             )}
 
             {!loading && fetched && rows.length > 0 && activeFields.length > 0 && (
-                <div className="card !p-0 overflow-hidden">
+                <div className="card p-0! overflow-hidden">
                     <div className="flex items-center justify-between px-5 py-3 border-b border-slate-100">
                         <p className="text-sm font-semibold text-[#052d4a]">
                             {rows.length.toLocaleString()} records &nbsp;·&nbsp;

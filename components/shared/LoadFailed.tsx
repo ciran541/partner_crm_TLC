@@ -10,7 +10,7 @@ export default function LoadFailed({ message, onRetry }: { message: string; onRe
             <span className="flex-1">{message}</span>
             {onRetry && (
                 <button type="button" onClick={onRetry}
-                    className="min-h-[40px] px-3 rounded-full border border-red-200 text-xs font-bold flex items-center gap-1.5 hover:bg-red-50 shrink-0">
+                    className="min-h-10 px-3 rounded-full border border-red-200 text-xs font-bold flex items-center gap-1.5 hover:bg-red-50 shrink-0">
                     <RefreshCw size={12} /> Try again
                 </button>
             )}

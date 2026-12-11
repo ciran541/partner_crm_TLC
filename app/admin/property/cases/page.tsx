@@ -105,7 +105,7 @@ export default function AdminPropertyCasesPage() {
 
             {/* Filters */}
             <div className="flex flex-wrap gap-3">
-                <div className="relative flex-1 min-w-[200px] max-w-xs">
+                <div className="relative flex-1 min-w-50 max-w-xs">
                     <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                     <input
                         value={search}
@@ -270,7 +270,7 @@ export default function AdminPropertyCasesPage() {
                             </button>
                         ))}
                     </div>
-                    {filtered.length < totalCount && <button type="button" disabled={loadingMore} onClick={loadMore} className="w-full min-h-[44px] text-sm font-semibold text-[#0369a1]">{loadingMore ? 'Loading…' : `Load more (${totalCount - filtered.length} remaining)`}</button>}
+                    {filtered.length < totalCount && <button type="button" disabled={loadingMore} onClick={loadMore} className="w-full min-h-11 text-sm font-semibold text-[#0369a1]">{loadingMore ? 'Loading…' : `Load more (${totalCount - filtered.length} remaining)`}</button>}
                 </>
             )}
         </div>

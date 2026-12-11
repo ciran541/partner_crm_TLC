@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { requirePropertyUser } from '@/lib/auth/requirePropertyUser'
+import { daysFromTodaySgt } from '@/lib/shared/dates'
 
 export type NotificationType =
     | 'reminder'
@@ -57,14 +58,11 @@ export async function GET() {
         .limit(50)
 
     // Reminders: trigger_date within last 7 days or any future date
-    const sevenDaysAgo = new Date()
-    sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7)
-
     const { data: reminders } = await admin
         .from('property_reminders')
         .select('id, case_id, trigger_date, is_sent')
         .in('case_id', caseIds)
-        .gte('trigger_date', sevenDaysAgo.toISOString().split('T')[0])
+        .gte('trigger_date', daysFromTodaySgt(-7))   // Singapore calendar days, not UTC (audit X.2)
         .order('trigger_date', { ascending: true })
 
     const notifications: NotificationItem[] = []

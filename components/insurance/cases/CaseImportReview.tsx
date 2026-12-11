@@ -121,7 +121,7 @@ export default function CaseImportReview({ initialRows, banks, existing, busy, e
 
             {noSource > 0 && (
                 <div className="flex flex-wrap items-center gap-2 rounded-xl border border-sky-200 bg-sky-50/60 px-3 py-2.5">
-                    <p className="text-xs text-slate-700 flex-1 min-w-[200px]">
+                    <p className="text-xs text-slate-700 flex-1 min-w-50">
                         <b>{noSource}</b> row{noSource === 1 ? '' : 's'} without a lead source. Set one for all of them
                         <span className="text-slate-500"> (or leave blank: they&apos;ll show as &quot;Not set&quot; on your Dashboard)</span>:
                     </p>
@@ -292,7 +292,7 @@ function FieldInput({ field, value, invalid, onChange }: { field: Field; value: 
         )
     }
     if (field === 'remarks') {
-        return <textarea className={`${cls} min-h-[56px]`} value={value} onChange={e => onChange(e.target.value)} />
+        return <textarea className={`${cls} min-h-14`} value={value} onChange={e => onChange(e.target.value)} />
     }
     return <input className={cls} value={value} placeholder={PLACEHOLDER[field]} onChange={e => onChange(e.target.value)}
         inputMode={field === 'client_mobile' ? 'tel' : field === 'client_email' ? 'email' : undefined} />

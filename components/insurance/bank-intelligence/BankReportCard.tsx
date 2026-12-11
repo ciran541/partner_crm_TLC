@@ -21,7 +21,7 @@ export default function BankReportCard({ report }: { report: BankIntelligenceRep
 
     return (
         <>
-            <div className="card !p-4">
+            <div className="card p-4!">
                 <div className="flex items-start justify-between gap-3 mb-2">
                     <div className="flex items-center gap-2">
                         <span className={`text-xs font-semibold px-2 py-0.5 rounded-full flex items-center gap-1 ${BANK_COLORS[report.bank_key] ?? 'bg-slate-100 text-slate-600'}`}>

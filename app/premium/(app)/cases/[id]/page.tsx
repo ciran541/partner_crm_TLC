@@ -197,16 +197,74 @@ function CaseDetailContent() {
 
     const extractCaseFields = (wf: AnyWorkflow) => workflowCaseFields(caseTypeRef.current, wf)
 
-    const saveWorkflow = useCallback(async (wf: RefinancingWorkflowData | PurchaseWorkflow | DecoupleWorkflow | EquityLoanWorkflow) => {
+    // Autosave, ONE save at a time (audit 3.8). Every save sends the whole
+    // workflow, so if two were in flight on a slow iPad connection the older one
+    // could land last and silently undo the agent's latest answers. Now answers
+    // that arrive during a save wait in `queuedRef` and go out the moment it
+    // finishes (always the newest copy). A failed save retries by itself, and
+    // a pending save is sent at once when the page is hidden or left.
+    const saveInFlightRef = useRef(false)
+    const queuedRef = useRef<AnyWorkflow | null>(null)        // newer answers waiting for the save in flight
+    const pendingRef = useRef<AnyWorkflow | null>(null)       // answers waiting for the 800ms pause
+    const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+    const retryCountRef = useRef(0)
+
+    const saveWorkflow = useCallback(async (wf: AnyWorkflow): Promise<void> => {
+        if (pendingRef.current === wf) pendingRef.current = null
+        if (retryTimerRef.current) { clearTimeout(retryTimerRef.current); retryTimerRef.current = null }
+        if (saveInFlightRef.current) { queuedRef.current = wf; return }
+        saveInFlightRef.current = true
         setWorkflowSaving(true)
         setWorkflowSaved(false)
-        const caseFields = extractCaseFields(wf)
-        const err = await persistCaseUpdate({ workflow_data: wf, ...caseFields })
+        let latest = wf
+        let err: string | null = null
+        for (;;) {
+            err = await persistCaseUpdate({ workflow_data: latest, ...extractCaseFields(latest) })
+            const newer = queuedRef.current
+            queuedRef.current = null
+            if (!newer) break
+            latest = newer
+        }
+        saveInFlightRef.current = false
         setWorkflowSaving(false)
-        if (!err) { setWorkflowSaved(true); setTimeout(() => setWorkflowSaved(false), 2000) }
-        else setAlert({ type: 'error', message: `Workflow save failed: ${err}` })
+        if (!err) {
+            if (retryCountRef.current > 0) setAlert(null)   // the "not saved yet" message is no longer true
+            retryCountRef.current = 0
+            setWorkflowSaved(true)
+            setTimeout(() => setWorkflowSaved(false), 2000)
+            return
+        }
+        const delays = [5000, 15000, 30000]
+        const attempt = retryCountRef.current
+        if (attempt < delays.length) {
+            retryCountRef.current = attempt + 1
+            setAlert({ type: 'error', message: `Your latest answers aren’t saved yet (${err}). Retrying automatically…` })
+            retryTimerRef.current = setTimeout(() => { void saveWorkflow(latest) }, delays[attempt])
+        } else {
+            retryCountRef.current = 0
+            setAlert({ type: 'error', message: `Your latest answers couldn’t be saved (${err}). Check your connection; your next change will try again.` })
+        }
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [persistCaseUpdate])
+
+    // Leaving the page or switching apps on the iPad: send the waiting answers now
+    // instead of after the 800ms pause (which may never come).
+    useEffect(() => {
+        const flush = () => {
+            const wf = pendingRef.current
+            if (!wf) return
+            if (saveTimerRef.current) { clearTimeout(saveTimerRef.current); saveTimerRef.current = null }
+            void saveWorkflow(wf)
+        }
+        const onVisibility = () => { if (document.visibilityState === 'hidden') flush() }
+        document.addEventListener('visibilitychange', onVisibility)
+        window.addEventListener('pagehide', flush)
+        return () => {
+            document.removeEventListener('visibilitychange', onVisibility)
+            window.removeEventListener('pagehide', flush)
+            flush()   // navigating to another HUB page
+        }
+    }, [saveWorkflow])
 
     const handleWorkflowChange = useCallback((updated: RefinancingWorkflowData | PurchaseWorkflow | DecoupleWorkflow | EquityLoanWorkflow) => {
         setWorkflowData(updated)
@@ -215,8 +273,9 @@ function CaseDetailContent() {
         if (Object.keys(caseFields).length > 0) {
             setCaseData(prev => prev ? { ...prev, ...caseFields } : prev)
         }
+        pendingRef.current = updated
         if (saveTimerRef.current) clearTimeout(saveTimerRef.current)
-        saveTimerRef.current = setTimeout(() => saveWorkflow(updated), 800)
+        saveTimerRef.current = setTimeout(() => { saveTimerRef.current = null; void saveWorkflow(updated) }, 800)
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [saveWorkflow])
 
@@ -411,7 +470,7 @@ function CaseDetailContent() {
                                         if (e.key === 'Escape') { setNameValue(caseData.client_name ?? ''); setNameEditing(false) }
                                     }}
                                     placeholder="Client name…"
-                                    className="ios-page-title bg-transparent border-b-2 border-[#03a9e7] outline-none min-w-[180px] max-w-xs"
+                                    className="ios-page-title bg-transparent border-b-2 border-[#03a9e7] outline-none min-w-45 max-w-xs"
                                     style={{ lineHeight: 'inherit', padding: '0 2px' }}
                                 />
                             ) : (
@@ -424,7 +483,7 @@ function CaseDetailContent() {
                                     <h1 className={`ios-page-title ${!caseData.client_name ? 'text-slate-400 italic' : ''}`}>
                                         {nameSaving ? 'Saving…' : (caseData.client_name || 'Unnamed Case')}
                                     </h1>
-                                    <Pencil size={14} className="text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0" />
+                                    <Pencil size={14} className="text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity shrink-0" />
                                 </button>
                             )}
                             <span className="inline-flex px-2.5 py-1 rounded-full text-xs font-semibold bg-sky-50 text-sky-700 border border-sky-100">
@@ -660,7 +719,7 @@ function CaseDetailContent() {
                             {/* Optional, any stage. Saves on tap like Lead Source; shows under
                                 the remark on the Cases list (and sorts first by the Remark heading). */}
                             <GridField label="IPA" isEditing>
-                                <label className="inline-flex items-center gap-2.5 min-h-[44px] cursor-pointer select-none">
+                                <label className="inline-flex items-center gap-2.5 min-h-11 cursor-pointer select-none">
                                     <input type="checkbox" checked={!!caseData.ipa_done} onChange={e => saveIpaDone(e.target.checked)}
                                         className="w-5 h-5 rounded border-slate-300 accent-[#0f766e]" />
                                     <span className="text-sm font-semibold text-slate-700">IPA done</span>
@@ -1810,7 +1869,7 @@ function GridField({ label, children, isEditing, fullWidth }: { label: string; c
             <label className="label-xs">{label}</label>
             {isEditing
                 ? <div>{childArray[0]}</div>
-                : <div className="text-sm font-medium text-slate-800 min-h-[22px]">{childArray[1]}</div>
+                : <div className="text-sm font-medium text-slate-800 min-h-5.5">{childArray[1]}</div>
             }
         </div>
     )

@@ -5,6 +5,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { canAccessInsurance, isAdmin } from '@/lib/permissions'
 import { sendDocRequest } from '@/lib/email/sendDocRequest'
 import { settingsFor } from '@/lib/settings/server'
+import { claimCooldown, rateLimitUser, releaseCooldown } from '@/lib/rateLimit'
 
 // POST /api/insurance/cases/[id]/doc-request
 // Ensures the case has a shareable doc-request token and returns the public URL.
@@ -34,7 +35,7 @@ export async function POST(
 
     if (error) {
         console.error('[doc-request] case query failed:', error.message)
-        return NextResponse.json({ error: `Failed to load case: ${error.message}` }, { status: 500 })
+        return NextResponse.json({ error: 'Couldn’t load this case. Try again.' }, { status: 500 })
     }
     if (!row) {
         return NextResponse.json({ error: 'Case not found' }, { status: 404 })
@@ -67,6 +68,13 @@ export async function POST(
         if (!row.client_email) {
             return NextResponse.json({ error: 'No client email on this case. Add it in the case details first.' }, { status: 422 })
         }
+        // Emails a client: an hourly cap per agent, and no repeat to the same
+        // case within a minute (double-tap on a slow iPad). Audit 6.1.
+        const limited = await rateLimitUser(user.id, 'doc-request-email', 'email')
+        if (limited) return limited
+        const cooldownKey = `doc-request:${caseId}`
+        const cooling = await claimCooldown(cooldownKey, 60, 'This was just emailed to the client. Wait a minute before sending it again.')
+        if (cooling) return cooling
         const agentProfile = Array.isArray(row.profiles) ? row.profiles[0] : row.profiles
         try {
             await sendDocRequest({
@@ -79,6 +87,7 @@ export async function POST(
             })
             emailed = true
         } catch (e) {
+            await releaseCooldown(cooldownKey)   // nothing was sent: let them retry now
             const message = e instanceof Error ? e.message : 'Failed to send the email'
             console.error('[doc-request] email failed:', message)
             return NextResponse.json({ error: message }, { status: 502 })

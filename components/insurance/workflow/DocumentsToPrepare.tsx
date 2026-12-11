@@ -56,7 +56,7 @@ export default function DocumentsToPrepare({ documents, done, onToggle }: Props)
 
             {/* Guide modal */}
             {guideDocId && (
-                <div className="fixed inset-0 z-[80] bg-[#052d4a]/40 backdrop-blur-sm flex items-center justify-center p-4"
+                <div className="fixed inset-0 z-80 bg-[#052d4a]/40 backdrop-blur-sm flex items-center justify-center p-4"
                     onClick={() => setGuideDocId(null)}>
                     <div className="bg-white rounded-2xl shadow-2xl w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden"
                         onClick={e => e.stopPropagation()}>

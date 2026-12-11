@@ -60,7 +60,7 @@ export default function ValuationFeesPage() {
             </div>
 
             {/* Filter panel */}
-            <div className="card !p-5">
+            <div className="card p-5!">
                 <div className={`grid grid-cols-1 sm:grid-cols-2 ${needsValue ? 'md:grid-cols-3' : ''} gap-x-6 gap-y-3`}>
                     <div>
                         <label className="block text-xs text-slate-500 mb-1 font-medium">Property Type</label>
@@ -106,7 +106,7 @@ export default function ValuationFeesPage() {
             )}
 
             {result && (!needsValue || value) && (
-                <div className="card !p-0 overflow-hidden">
+                <div className="card p-0! overflow-hidden">
                     <div className="flex items-center justify-between px-5 py-3 border-b border-slate-100">
                         <p className="text-sm font-semibold text-[#052d4a]">
                             {needsValue ? `Tier: ${result.band.label}` : 'All property values'}

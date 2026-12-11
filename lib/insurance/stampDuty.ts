@@ -76,3 +76,43 @@ export function worstResidency(residencies: (Residency | undefined)[]): Residenc
     if (residencies.includes('pr')) return 'pr'
     return 'singaporean'
 }
+
+export interface BuyersAbsd {
+    /** ABSD rate as a fraction (0.6 = 60%). */
+    rate: number
+    /** Whose rate applies (the citizen rate when the remission applies). */
+    residency: Residency
+    /** True when the married-couple remission lowered the rate. */
+    remission: boolean
+}
+
+/**
+ * ABSD for the buyers of ONE property: the one place the joint-buyer rules live
+ * (Purchase workflow, stamp-duty calculator pages).
+ *
+ *   - Joint buyers pay the HIGHEST rate among them.
+ *   - Exception (IRAS remission): a married couple with at least one Singapore
+ *     Citizen, buying their FIRST home, pays the citizen rate (0%).
+ *   - From the 2nd home on, being married makes no difference: highest rate.
+ *     (Married couples with a citizen who sell their first home within 6 months
+ *     can claim a REFUND of the 2nd-home ABSD, but it is paid in full first,
+ *     so the rate here stays the full rate.)
+ *
+ * A buyer with no residency picked yet counts as a citizen, matching the
+ * screens, which show "Singaporean" until another is chosen.
+ */
+export function absdForBuyers(args: {
+    residencies: (Residency | undefined)[]
+    married?: boolean
+    propertyCount: 1 | 2 | 3
+}): BuyersAbsd {
+    const residencies = args.residencies.map(r => r ?? 'singaporean')
+    const worst = worstResidency(residencies)
+    const remission = !!args.married
+        && args.propertyCount === 1
+        && residencies.length >= 2
+        && residencies.includes('singaporean')
+        && worst !== 'singaporean'
+    const residency: Residency = remission ? 'singaporean' : worst
+    return { rate: absdRate(residency, args.propertyCount), residency, remission }
+}

@@ -14,7 +14,7 @@ import type { HealthRow } from '@/components/admin/types'
 import type { Profile } from '@/lib/types/shared'
 import type { PropertyAgentCommissionRow } from '@/lib/types/property'
 
-const LINK = 'min-h-[44px] px-4 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-[#0369a1] inline-flex items-center no-underline'
+const LINK = 'min-h-11 px-4 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-[#0369a1] inline-flex items-center no-underline'
 
 /** One person: plan, money, production and follow-up health, with links to the detail. */
 export default function AdminUserPage() {
@@ -25,7 +25,7 @@ export default function AdminUserPage() {
     const property = !!p && !isAdmin(p.role) && p.app_type === 'property'
     return (
         <div className="space-y-5">
-            <Link href="/admin/users" className="min-h-[44px] inline-flex items-center gap-1.5 text-sm text-slate-500 no-underline"><ArrowLeft size={15} /> Users</Link>
+            <Link href="/admin/users" className="min-h-11 inline-flex items-center gap-1.5 text-sm text-slate-500 no-underline"><ArrowLeft size={15} /> Users</Link>
             {error ? <ErrorBox message={error} /> : !people ? <Skeleton height={300} radius={14} /> : !p ? <ErrorBox message="User not found." /> : (
                 <>
                     <PageTitle icon={User} title={p.name || 'Unnamed'} subtitle={`${p.email} · joined ${day(p.created_at)}`}

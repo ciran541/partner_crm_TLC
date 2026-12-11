@@ -60,7 +60,7 @@ function ConfirmDialog({ title, message, confirmLabel = 'Confirm', cancelLabel =
     }, [tone, onDone])
 
     return (
-        <div className="fixed inset-0 z-[300] flex items-center justify-center p-4" style={{ background: 'rgba(5,45,74,0.5)', backdropFilter: 'blur(4px)' }}
+        <div className="fixed inset-0 z-300 flex items-center justify-center p-4" style={{ background: 'rgba(5,45,74,0.5)', backdropFilter: 'blur(4px)' }}
             onMouseDown={e => { if (e.target === e.currentTarget) onDone(false) }}>
             <div role="alertdialog" aria-modal="true" aria-labelledby="hub-confirm-title" className="w-full max-w-md rounded-2xl bg-white shadow-2xl p-6">
                 <div className="flex gap-4">

@@ -20,6 +20,7 @@ export async function GET(request: Request) {
         processed: result.processed,
         privyrSent: result.privyrSent,
         emailsSent: result.emailsSent,
+        held: result.held,
         errors: result.errors,
         ranAt: new Date().toISOString(),
     })

@@ -24,6 +24,7 @@ import { createServerSupabaseClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { extractLoanOffer, takeLastFailure, LO_ACCEPTED_MIME } from '@/lib/insurance/extractLoanOffer'
 import { CLOSED_LOAN_LABELS } from '@/lib/insurance/closedWon'
+import { rateLimitUser } from '@/lib/rateLimit'
 import type { ClosedLoanKind } from '@/lib/types'
 
 // A scanned LO through the vision lane is the slow path; give it room.
@@ -105,6 +106,15 @@ export async function POST(request: Request) {
                 return NextResponse.json({ error: 'That file is larger than 25 MB.' }, { status: 413 })
             }
             files.push({ buffer, mime: pages[i].mime as string })
+        }
+
+        // Paid AI: an hourly cap per agent so a stuck retry loop can't run up
+        // the bill (audit 6.1). Checked only once the request is valid.
+        if (await rateLimitUser(auth.userId, 'extract-lo', 'ai')) {
+            return NextResponse.json(
+                { error: 'You’ve read a lot of documents this hour. Enter the details manually, or try again later.' },
+                { status: 429 },
+            )
         }
 
         const data = await extractLoanOffer(files, kinds)

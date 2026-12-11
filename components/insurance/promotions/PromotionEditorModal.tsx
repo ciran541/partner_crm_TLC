@@ -110,7 +110,7 @@ export default function PromotionEditorModal({ initial, defaultBank, onSave, onC
     const canSave = !!bank.trim() && !!title.trim() && !saving
 
     return (
-        <div className="fixed inset-0 z-[110] flex items-center justify-center p-4" style={{ background: 'rgba(5,45,74,0.5)', backdropFilter: 'blur(4px)' }}>
+        <div className="fixed inset-0 z-110 flex items-center justify-center p-4" style={{ background: 'rgba(5,45,74,0.5)', backdropFilter: 'blur(4px)' }}>
             <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[92vh] overflow-hidden flex flex-col">
                 <div className="px-6 py-4 border-b border-slate-100 flex justify-between items-center bg-slate-50/50 shrink-0">
                     <h3 className="text-lg font-bold text-[#052d4a]">{initial ? 'Edit promotion' : 'Add promotion'}</h3>
@@ -185,7 +185,7 @@ export default function PromotionEditorModal({ initial, defaultBank, onSave, onC
                                         <span className="block text-[10px] text-slate-400 mb-0.5">Max loan</span>
                                         <input value={t.max} onChange={e => updateTier(i, { max: e.target.value })} className={smallCls} placeholder="no cap" inputMode="numeric" />
                                     </div>
-                                    <div className="w-[92px] shrink-0">
+                                    <div className="w-23 shrink-0">
                                         <span className="block text-[10px] text-slate-400 mb-0.5">{t.mode === 'amount' ? 'Amount $' : 'Percent %'}</span>
                                         <input value={t.value} onChange={e => updateTier(i, { value: e.target.value })} className={smallCls} placeholder={t.mode === 'amount' ? '800' : '0.2'} inputMode="decimal" />
                                     </div>

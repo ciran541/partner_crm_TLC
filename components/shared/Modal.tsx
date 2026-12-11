@@ -58,7 +58,7 @@ export default function Modal({ title, children, onClose, size = 'md' }: ModalPr
     }, [onClose])
 
     return (
-        <div className="fixed inset-0 z-[100] bg-[#052d4a]/40 backdrop-blur-sm flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-100 bg-[#052d4a]/40 backdrop-blur-sm flex items-center justify-center p-4">
             <div
                 ref={dialogRef}
                 role="dialog"

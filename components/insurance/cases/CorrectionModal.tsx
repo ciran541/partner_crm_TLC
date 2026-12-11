@@ -32,8 +32,8 @@ export default function CorrectionModal({ caseData, onClose, onDone }: { caseDat
                 <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="w-5 h-5" checked={charge} onChange={e => setCharge(e.target.checked)} disabled={busy} /> Deduct the ${correctionFee} correction fee</label>
                 {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
                 <div className="flex justify-end gap-2">
-                    <button type="button" onClick={onClose} disabled={busy} className="min-h-[44px] px-4 text-sm font-semibold text-slate-500">Cancel</button>
-                    <button type="button" onClick={save} disabled={busy || paid || !reason.trim()} className="min-h-[44px] px-5 rounded-xl bg-red-600 text-white text-sm font-bold disabled:opacity-40">{busy ? 'Saving…' : 'Send back'}</button>
+                    <button type="button" onClick={onClose} disabled={busy} className="min-h-11 px-4 text-sm font-semibold text-slate-500">Cancel</button>
+                    <button type="button" onClick={save} disabled={busy || paid || !reason.trim()} className="min-h-11 px-5 rounded-xl bg-red-600 text-white text-sm font-bold disabled:opacity-40">{busy ? 'Saving…' : 'Send back'}</button>
                 </div>
             </div>
         </Modal>

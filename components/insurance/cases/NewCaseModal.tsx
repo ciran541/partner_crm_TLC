@@ -207,7 +207,7 @@ export default function NewCaseModal({ onClose, onCreated }: {
                 </Group>
 
                 <Field label="Remarks">
-                    <textarea className={`${inp} min-h-[70px]`} value={form.remarks} onChange={e => set('remarks', e.target.value)} placeholder="optional" />
+                    <textarea className={`${inp} min-h-17.5`} value={form.remarks} onChange={e => set('remarks', e.target.value)} placeholder="optional" />
                 </Field>
 
                 {duplicate && (

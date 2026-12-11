@@ -83,7 +83,7 @@ export default function DashboardPage() {
     const pickYear = (y: number) => { setYear(y); setCohortScope(String(y)); setMonth(null) }
 
     return (
-        <div className="max-w-[1200px] mx-auto flex flex-col gap-5">
+        <div className="max-w-300 mx-auto flex flex-col gap-5">
             <div className="flex items-end justify-between gap-3 flex-wrap">
                 <div>
                     <h1 className="ios-page-title flex items-center gap-2"><BarChart3 size={24} /> Dashboard</h1>
@@ -312,11 +312,11 @@ function Sources({ data, year }: { data: DashboardData; year: number }) {
                             {/* conversion sits top-right on narrow screens */}
                             <p className="md:hidden text-right text-sm font-bold text-[#052d4a]">{pct(r.conversionPct)}</p>
                             <div className="col-span-2 md:col-span-1 flex items-center gap-2">
-                                <div className="flex-1 h-2.5 rounded-full bg-slate-100 overflow-hidden flex gap-[2px]">
+                                <div className="flex-1 h-2.5 rounded-full bg-slate-100 overflow-hidden flex gap-0.5">
                                     {r.closedCases > 0 && <div className="h-full" title={`Closed in ${year}: ${r.closedCases}`} style={{ width: `${(r.closedCases / maxWon) * 100}%`, background: r.source === 'not_set' ? '#94a3b8' : C.thisYear }} />}
                                     {r.laterCases > 0 && <div className="h-full" title={`${laterLabel}: ${r.laterCases}`} style={{ width: `${(r.laterCases / maxWon) * 100}%`, background: C.later }} />}
                                 </div>
-                                <span className="text-xs w-[92px] text-right tabular-nums">
+                                <span className="text-xs w-23 text-right tabular-nums">
                                     <span className="block text-slate-600">{r.closedCases} · {r.closedVolume > 0 ? compact(r.closedVolume) : '$0'}</span>
                                     {r.laterCases > 0 && <span className="block text-red-600">{r.laterCases} · {compact(r.laterVolume)}</span>}
                                 </span>
@@ -389,7 +389,7 @@ function Conversion({ data, year, currentMonth, years, scope, onScope }: {
                 {c.activated > 0 && (
                     <>
                         {/* Won / Lost / Still open — 2px gaps between segments, each labelled below */}
-                        <div className="flex h-3 rounded-full overflow-hidden gap-[2px] bg-white">
+                        <div className="flex h-3 rounded-full overflow-hidden gap-0.5 bg-white">
                             {c.won > 0 && <div style={{ width: `${seg(c.won)}%`, background: C.won }} title={`Won ${c.won}`} />}
                             {c.lost > 0 && <div style={{ width: `${seg(c.lost)}%`, background: C.lost }} title={`Lost ${c.lost}`} />}
                             {c.open > 0 && <div style={{ width: `${seg(c.open)}%`, background: C.open }} title={`Still open ${c.open}`} />}

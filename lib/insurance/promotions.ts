@@ -18,19 +18,12 @@
 import type { BankPromotion, PromotionTier } from '@/lib/types/promotions'
 import type { CaseType } from '@/lib/types/insurance'
 
-/**
- * Today in Singapore time as YYYY-MM-DD.
- *
- * Not `new Date().toISOString()`: that is UTC, and every hour between midnight
- * and 8am SGT it reports YESTERDAY. For a feature whose whole point is a
- * submission deadline, that means an agent opening the CRM at 9am on the 17th
- * would still be shown a promotion that closed on the 16th — and Vercel runs in
- * UTC, so this would never reproduce on a local SGT machine. Singapore has no
- * DST, so a fixed +8 is exact rather than an approximation.
- */
-export function todaySgt(now: Date = new Date()): string {
-    return new Date(now.getTime() + 8 * 3_600_000).toISOString().slice(0, 10)
-}
+// Today in Singapore time. Lives in lib/shared/dates.ts (used by both apps);
+// re-exported here so the many existing imports keep working. It exists because
+// UTC reports YESTERDAY before 8am SGT: an agent opening HUB at 9am on the 17th
+// would still see a promotion that closed on the 16th.
+import { todaySgt } from '@/lib/shared/dates'
+export { todaySgt }
 
 /** Whole days from `today` until the promotion closes. Null = open-ended. */
 export function daysRemaining(promo: BankPromotion, today: string = todaySgt()): number | null {

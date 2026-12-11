@@ -27,7 +27,7 @@ export default async function DocRequestPage({ params }: { params: Promise<{ tok
     return (
         <div className="min-h-screen bg-slate-50">
             {/* Header */}
-            <div className="bg-gradient-to-br from-[#052d4a] to-[#0f4a75] px-5 py-8">
+            <div className="bg-linear-to-br from-[#052d4a] to-[#0f4a75] px-5 py-8">
                 <div className="max-w-3xl mx-auto">
                     <p className="text-[11px] font-semibold uppercase tracking-widest text-white/60">The Loan Connection</p>
                     <h1 className="text-2xl font-bold text-white mt-1 flex items-center gap-2">

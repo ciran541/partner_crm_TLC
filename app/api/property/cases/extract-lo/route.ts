@@ -22,6 +22,7 @@ import { NextResponse } from 'next/server'
 import { isClaudeConfigured } from '@/lib/ai/claude'
 import { requirePropertyUser } from '@/lib/auth/requirePropertyUser'
 import { createServerSupabaseClient } from '@/lib/supabase/server'
+import { rateLimitUser } from '@/lib/rateLimit'
 import { extractLetterOfOffer, takeLastFailure, toMortgageFields, LO_ACCEPTED_MIME } from '@/lib/property/extractLetterOfOffer'
 
 // A scanned LO through the vision lane is the slow path; give it room.
@@ -88,6 +89,15 @@ export async function POST(request: Request) {
             return NextResponse.json(
                 { error: "That file is larger than we can auto-read (max 10 MB). It's still attached to your case — enter the mortgage details manually below." },
                 { status: 413 },
+            )
+        }
+
+        // Paid AI: an hourly cap per agent so a stuck retry loop can't run up
+        // the bill (audit 7.3). Checked only once the request is valid.
+        if (await rateLimitUser(auth.userId, 'property-extract-lo', 'ai')) {
+            return NextResponse.json(
+                { error: 'You’ve read a lot of documents this hour. Enter the mortgage details manually below, or try again later.' },
+                { status: 429 },
             )
         }
 

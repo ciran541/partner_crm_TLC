@@ -1,6 +1,8 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { getJson } from '@/lib/shared/getJson'
+import LoadFailed from '@/components/shared/LoadFailed'
 import { MortgagePackage, MortgagePackageInput } from '@/lib/types/rates'
 import { isSoraStale, soraAgeDays } from '@/lib/insurance/rateSchedule'
 import { headlineRate, groupLadders } from '@/lib/insurance/packageDisplay'
@@ -88,13 +90,30 @@ export default function RatesView({ forceReadOnly = false }: { forceReadOnly?: b
     const [busyId, setBusyId]         = useState<string | null>(null)
     const [confirmDelete, setConfirmDelete] = useState<string | null>(null)
 
+    // null = loaded fine. A failed FIRST load shows "couldn't load · Try again"
+    // in place of the results (never the "no packages match" empty state, and
+    // never an endless spinner when the network drops). A failed REFRESH keeps
+    // the packages already on screen. Audit 2.9.
+    const [loadError, setLoadError] = useState<string | null>(null)
+    const loadedOnce = useRef(false)
     const load = useCallback(async () => {
         setLoading(true)
-        const res  = await fetch('/api/insurance/rates')
-        const json = await res.json()
-        if (res.ok) { setPackages(json.data ?? []); setAdmin(!forceReadOnly && !!json.isAdmin); setSora(json.sora ?? null); setPromotions(json.promotions ?? []); if (Array.isArray(json.priorityBanks)) setPriorityBankOptions(json.priorityBanks) }
-        else setAlert({ type: 'error', message: json.error || 'Failed to load packages' })
-        setLoading(false)
+        try {
+            const json = await getJson<{
+                data?: MortgagePackage[]; isAdmin?: boolean; sora?: SoraRates | null
+                promotions?: BankPromotion[]; priorityBanks?: unknown
+            }>('/api/insurance/rates')
+            setPackages(json.data ?? []); setAdmin(!forceReadOnly && !!json.isAdmin); setSora(json.sora ?? null); setPromotions(json.promotions ?? [])
+            if (Array.isArray(json.priorityBanks)) setPriorityBankOptions(json.priorityBanks)
+            loadedOnce.current = true
+            setLoadError(null)
+        } catch (e) {
+            const message = e instanceof Error ? e.message : 'Failed to load packages'
+            if (loadedOnce.current) setAlert({ type: 'error', message: `Couldn’t refresh the packages; showing what was loaded before. (${message})` })
+            else setLoadError(message)
+        } finally {
+            setLoading(false)
+        }
     }, [forceReadOnly])
     useEffect(() => { load() }, [load])
 
@@ -508,6 +527,11 @@ export default function RatesView({ forceReadOnly = false }: { forceReadOnly?: b
                     <Spinner size="md" color="#03a9e7" label="Loading packages…" />
                 </div>
 
+            ) : loadError ? (
+                <div className="py-10">
+                    <LoadFailed message={`Couldn’t load the packages. ${loadError}`} onRetry={load} />
+                </div>
+
             ) : !hasFilters ? (
                 /* No filters yet → prompt */
                 <div className="flex flex-col items-center justify-center py-24 select-none">
@@ -542,14 +566,14 @@ export default function RatesView({ forceReadOnly = false }: { forceReadOnly?: b
                         style={{ minWidth: `${columns.length * 304 + Math.max(0, columns.length - 1) * 16}px` }}
                     >
                         {columns.map(col => (
-                            <div key={col.key} className="w-[304px] flex-shrink-0">
+                            <div key={col.key} className="w-76 shrink-0">
                                 {/* Column header */}
                                 <div className="mb-3 px-0.5">
                                     <div className="flex items-center justify-between mb-2">
                                         <span className="font-bold text-[13px] text-[#052d4a] tracking-tight">{col.label}</span>
                                         <span className="text-[11px] font-medium text-slate-400 tabular-nums">{col.groups.length}</span>
                                     </div>
-                                    <div className="h-[2px] rounded-full" style={{ background: col.accentHex }} />
+                                    <div className="h-0.5 rounded-full" style={{ background: col.accentHex }} />
                                 </div>
 
                                 {/* Cards */}
@@ -591,7 +615,7 @@ export default function RatesView({ forceReadOnly = false }: { forceReadOnly?: b
                     </span>
                     <div className="hidden sm:flex items-center gap-1.5 min-w-0">
                         {comparePackages.map(p => (
-                            <span key={p.id} className="inline-flex items-center gap-1 text-[11px] bg-white/10 rounded-full pl-2 pr-1 py-0.5 max-w-[140px]">
+                            <span key={p.id} className="inline-flex items-center gap-1 text-[11px] bg-white/10 rounded-full pl-2 pr-1 py-0.5 max-w-35">
                                 <span className="truncate">{p.bank}</span>
                                 <button onClick={() => toggleCompare(p.id)} className="text-white/50 hover:text-white shrink-0">
                                     <X size={11} />

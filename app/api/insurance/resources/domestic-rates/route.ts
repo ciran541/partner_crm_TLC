@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { getServerUser } from '@/lib/auth/getUser'
 import { canAccessInsurance, canAccessProperty } from '@/lib/permissions'
 import { getDomesticRates, FIELD_CONFIG } from '@/lib/insurance/domesticRates'
+import { todaySgt } from '@/lib/shared/dates'
 
 // GET /api/insurance/resources/domestic-rates?start=YYYY-MM-DD&end=YYYY-MM-DD
 // Returns daily MAS domestic interest rate rows filtered by date range.
@@ -18,7 +19,7 @@ export async function GET(req: Request) {
 
     const { searchParams } = new URL(req.url)
     const start = searchParams.get('start') ?? '2005-01-01'
-    const end   = searchParams.get('end')   ?? new Date().toISOString().slice(0, 10)
+    const end   = searchParams.get('end')   ?? todaySgt()
 
     const { rows, sampleRow } = await getDomesticRates(start, end)
 

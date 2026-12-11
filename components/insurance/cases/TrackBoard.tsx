@@ -184,7 +184,7 @@ export default function TrackBoard({ search, searchBar, agent, readOnly, hrefFor
                             const [name, bank] = JSON.parse(e.target.value) as [string, string]
                             setBanker({ name, bank })
                         }}
-                        className={`h-10 px-3 max-w-[260px] rounded-full text-sm font-semibold border bg-white outline-none focus:border-[#03a9e7] ${banker ? 'border-[#03a9e7] text-[#0369a1]' : 'border-slate-200 text-slate-600'}`}>
+                        className={`h-10 px-3 max-w-65 rounded-full text-sm font-semibold border bg-white outline-none focus:border-[#03a9e7] ${banker ? 'border-[#03a9e7] text-[#0369a1]' : 'border-slate-200 text-slate-600'}`}>
                         <option value="">All bankers</option>
                         {banker && !bankers.some(b => b.name === banker.name && b.bank === banker.bank) && (
                             <option value={JSON.stringify([banker.name, banker.bank])}>{banker.name} ({banker.bank})</option>
@@ -254,7 +254,7 @@ function Column({ col, q, readOnly, hrefFor, today, draggingId, onMove, filtered
 
     return (
         <section ref={setNodeRef}
-            className="rounded-2xl flex flex-col min-h-[320px] transition-shadow"
+            className="rounded-2xl flex flex-col min-h-80 transition-shadow"
             style={{ background: col.body, boxShadow: isOver ? `0 0 0 2px ${col.accent}` : '0 0 0 1px #e2e8f0' }}>
             <header className="rounded-t-2xl px-3.5 py-3" style={{ background: col.head }}>
                 <div className="flex items-center justify-between gap-2">
@@ -278,7 +278,7 @@ function Column({ col, q, readOnly, hrefFor, today, draggingId, onMove, filtered
                 ))}
                 {q.hasMore && (
                     <button onClick={q.loadMore} disabled={q.loadingMore}
-                        className="w-full min-h-[44px] text-xs font-semibold rounded-lg bg-white/70 text-slate-600 hover:bg-white">
+                        className="w-full min-h-11 text-xs font-semibold rounded-lg bg-white/70 text-slate-600 hover:bg-white">
                         {q.loadingMore ? 'Loading…' : q.moreError ? 'Couldn’t load more. Try again' : `Show more (${q.total - q.rows.length})`}
                     </button>
                 )}

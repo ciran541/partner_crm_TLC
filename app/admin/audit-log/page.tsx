@@ -68,14 +68,14 @@ export default function AuditLogPage() {
                 <select aria-label="Admin" className={FIELD} value={actor} onChange={e => setActor(e.target.value)}><option value="">Any admin</option>{(people ?? []).filter(p => p.role !== 'agent').map(p => <option key={p.id} value={p.id}>{p.name || 'Unnamed'}</option>)}</select>
                 <input type="date" aria-label="From" className={FIELD} value={from} max={to || undefined} onChange={e => setFrom(e.target.value)} />
                 <input type="date" aria-label="To" className={FIELD} value={to} min={from || undefined} onChange={e => setTo(e.target.value)} />
-                {q && <button type="button" onClick={() => { setKind(''); setActor(''); setFrom(''); setTo('') }} className="min-h-[44px] px-2 text-xs text-slate-500">Clear filters</button>}
+                {q && <button type="button" onClick={() => { setKind(''); setActor(''); setFrom(''); setTo('') }} className="min-h-11 px-2 text-xs text-slate-500">Clear filters</button>}
             </div>
             {error ? <ErrorBox message={error} /> : loading || !data ? <Skeleton height={320} radius={14} /> : rows.length === 0 ? <div className="card"><Empty>Nothing recorded.</Empty></div> : (
                 <div className="card divide-y divide-slate-100">
                     {rows.map(e => (
                         <div key={`${e.kind}-${e.id}`} className="px-4 py-3 flex gap-3 flex-wrap text-sm">
-                            <div className="w-[170px] shrink-0"><p className="font-semibold text-slate-700">{e.actor_name}</p><p className="text-xs text-slate-500">{when(e.created_at)}</p></div>
-                            <div className="flex-1 min-w-[220px] text-slate-700 space-y-0.5">
+                            <div className="w-42.5 shrink-0"><p className="font-semibold text-slate-700">{e.actor_name}</p><p className="text-xs text-slate-500">{when(e.created_at)}</p></div>
+                            <div className="flex-1 min-w-55 text-slate-700 space-y-0.5">
                                 <p className="flex items-center gap-2 flex-wrap"><Pill tone={e.action === 'unusual_data_use' ? 'red' : TONE[e.kind]}>{ACTIONS[e.action] ?? e.action.replace(/_/g, ' ')}</Pill>
                                     {e.case_id ? <Link href={`/admin/insurance/cases/${e.case_id}`} className="font-semibold text-[#0369a1]">{e.subject || 'Unnamed case'}</Link> : e.subject && <span className="font-semibold">{e.subject}</span>}
                                     {e.amount != null && <b className={Number(e.amount) < 0 ? 'text-red-600' : ''}>{money(Number(e.amount))}</b>}</p>
@@ -84,7 +84,7 @@ export default function AuditLogPage() {
                         </div>
                     ))}
                     {moreErr && <p className="px-4 py-2 text-sm text-red-600">{moreErr}</p>}
-                    {rows.length < data.total && <button type="button" disabled={busy} onClick={loadMore} className="w-full min-h-[48px] text-sm font-semibold text-[#0369a1]">{busy ? 'Loading…' : `Load more (${data.total - rows.length} remaining)`}</button>}
+                    {rows.length < data.total && <button type="button" disabled={busy} onClick={loadMore} className="w-full min-h-12 text-sm font-semibold text-[#0369a1]">{busy ? 'Loading…' : `Load more (${data.total - rows.length} remaining)`}</button>}
                 </div>
             )}
         </div>

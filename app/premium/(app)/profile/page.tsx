@@ -49,7 +49,14 @@ function ProfileContent() {
             setCalendarConnected(true)
             setCalendarAlert({ type: 'success', message: 'Google Calendar connected — follow-up dates will sync automatically.' })
         } else if (calErr) {
-            setCalendarAlert({ type: 'error', message: 'Google Calendar connection failed. Please try again.' })
+            setCalendarAlert({
+                type: 'error',
+                message: calErr === 'state_mismatch'
+                    ? 'That connection link wasn’t started from this page. Tap Connect Google Calendar here to try again.'
+                    : calErr === 'access_denied'
+                        ? 'You declined calendar access. Connect again to turn on sync.'
+                        : 'Google Calendar connection failed. Please try again.',
+            })
         }
     }, [searchParams])
 

@@ -101,7 +101,7 @@ export function Tabs<T extends string>({ tabs, value, onChange }: { tabs: { key:
         <div className="flex gap-1 p-1 rounded-xl bg-slate-100 overflow-x-auto" role="tablist">
             {tabs.map(t => (
                 <button key={t.key} type="button" role="tab" aria-selected={value === t.key} onClick={() => onChange(t.key)}
-                    className={`min-h-[44px] px-4 rounded-lg text-sm font-semibold whitespace-nowrap transition-colors ${value === t.key ? 'bg-white text-[#052d4a] shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}>
+                    className={`min-h-11 px-4 rounded-lg text-sm font-semibold whitespace-nowrap transition-colors ${value === t.key ? 'bg-white text-[#052d4a] shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}>
                     {t.label}{t.count != null && <span className="ml-1.5 text-xs text-slate-400">{t.count}</span>}
                 </button>
             ))}

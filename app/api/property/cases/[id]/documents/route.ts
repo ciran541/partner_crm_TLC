@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { requirePropertyUser } from '@/lib/auth/requirePropertyUser'
 import { isAdmin } from '@/lib/permissions'
+import { isOwnDocumentPath } from '@/lib/property/caseInput'
 
 export async function POST(
     request: Request,
@@ -42,9 +43,16 @@ export async function POST(
         return NextResponse.json({ error: 'Invalid request body' }, { status: 400 })
     }
 
-    const { file_url, file_name, file_type } = body
-    if (!file_url || !file_name || !file_type) {
+    const { file_url, file_name, file_type } = body ?? {}
+    if (!file_url || typeof file_name !== 'string' || !file_name || typeof file_type !== 'string' || !file_type) {
         return NextResponse.json({ error: 'file_url, file_name, and file_type are required' }, { status: 400 })
+    }
+    // The file must sit in the case owner's own folder: the case page signs this
+    // path with the service role, so any other path would let an agent attach
+    // (and then download) someone else's file. Audit 7.2.
+    const ownerId = (caseData as { agent_id: string }).agent_id
+    if (!isOwnDocumentPath(file_url, ownerId) || file_name.length > 255 || file_type.length > 100) {
+        return NextResponse.json({ error: 'That file is stored in the wrong place. Upload it again.' }, { status: 400 })
     }
 
     const { data: doc, error } = await admin

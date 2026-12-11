@@ -1,6 +1,7 @@
 import { createAdminClient } from '@/lib/supabase/admin'
 import { sendFollowUpReminder } from '@/lib/email/sendFollowUpReminder'
 import { sendToPrivyr } from '@/lib/privyr/sendToPrivyr'
+import { todaySgt } from '@/lib/shared/dates'
 
 export interface ProcessResult {
     processed: number
@@ -15,7 +16,7 @@ const ELIGIBLE_STATUSES = ['submitted', 'paid']
 
 export async function processReminders(): Promise<ProcessResult> {
     const admin = createAdminClient()
-    const today = new Date().toISOString().split('T')[0]
+    const today = todaySgt()
 
     const { data: dueReminders, error: fetchError } = await admin
         .from('property_reminders')

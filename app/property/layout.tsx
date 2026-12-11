@@ -155,7 +155,7 @@ export default function PropertyLayout({ children }: { children: ReactNode }) {
         <div style={{ minHeight: '100vh', background: '#f8fafc' }}>
             {/* Desktop Sidebar */}
             <aside
-                className="hidden md:flex flex-col fixed inset-y-0 left-0 w-[240px] z-40 sidebar-container"
+                className="hidden md:flex flex-col fixed inset-y-0 left-0 w-60 z-40 sidebar-container"
             >
                 {/* Brand */}
                 <div style={{ padding: '20px', borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
@@ -329,7 +329,7 @@ export default function PropertyLayout({ children }: { children: ReactNode }) {
             </nav>
 
             {/* Page Content */}
-            <div className="md:pl-[240px]">
+            <div className="md:pl-60">
                 <div
                     className="px-4 pt-[calc(20px+env(safe-area-inset-top))] pb-[calc(64px+env(safe-area-inset-bottom))] md:px-8 md:py-7"
                     style={{ minHeight: '100dvh' }}

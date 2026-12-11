@@ -131,7 +131,7 @@ export default function MonthPicker({
                             <span className={`block text-sm font-extrabold leading-tight mt-0.5 ${selected ? 'text-white' : t.weight > 0 ? 'text-[#052d4a]' : 'text-slate-300'}`}>
                                 {future ? '' : t.weight > 0 ? t.main : '—'}
                             </span>
-                            <span className={`block text-[10px] font-medium leading-tight min-h-[13px] ${selected ? 'text-white/85' : 'text-slate-500'}`}>
+                            <span className={`block text-[10px] font-medium leading-tight min-h-3.25 ${selected ? 'text-white/85' : 'text-slate-500'}`}>
                                 {t.weight > 0 ? t.sub ?? '' : ''}
                             </span>
                         </button>
@@ -148,13 +148,13 @@ function SummaryButton({ label, hint, active, dark, onClick, children }: {
     const on = dark ? 'bg-[#052d4a] border-[#052d4a] text-white' : 'bg-[#03a9e7] border-[#03a9e7] text-white'
     return (
         <button type="button" onClick={onClick} aria-pressed={active}
-            className={`min-w-[120px] rounded-xl border px-3.5 py-2 text-left transition-colors ${
+            className={`min-w-30 rounded-xl border px-3.5 py-2 text-left transition-colors ${
                 active ? on : 'bg-white border-slate-200 hover:border-[#03a9e7]'
             }`}>
             <span className={`block text-[11px] font-bold uppercase tracking-wide ${active ? 'text-white/80' : 'text-slate-500'}`}>
                 {label}{hint && label !== hint ? <span className="normal-case font-semibold"> · {hint}</span> : null}
             </span>
-            {children && <span className={`block ${active ? '[&_*]:!text-white' : ''}`}>{children}</span>}
+            {children && <span className={`block ${active ? '**:text-white!' : ''}`}>{children}</span>}
         </button>
     )
 }

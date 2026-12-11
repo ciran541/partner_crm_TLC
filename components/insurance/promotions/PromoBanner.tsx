@@ -108,7 +108,7 @@ export default function PromoBanner({
     if (!promotions.length) return null
 
     return (
-        <div className="rounded-xl border border-amber-200 bg-gradient-to-b from-amber-50 to-amber-50/40 overflow-hidden">
+        <div className="rounded-xl border border-amber-200 bg-linear-to-b from-amber-50 to-amber-50/40 overflow-hidden">
             <div className="px-3.5 py-2.5 flex items-center gap-2 border-b border-amber-200/70">
                 <Gift size={15} className="text-amber-600 shrink-0" />
                 <p className="text-[13px] font-bold text-amber-900">{heading}</p>

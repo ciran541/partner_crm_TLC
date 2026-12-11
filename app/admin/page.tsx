@@ -44,7 +44,7 @@ export default function AdminHomePage() {
 }
 
 const Unchecked = () => <p className="text-sm text-red-600 flex items-center gap-2"><AlertTriangle size={15} /> Couldn&apos;t check this. Refresh to try again.</p>
-const GO = 'min-h-[44px] px-4 rounded-xl bg-[#052d4a] text-white text-sm font-bold inline-flex items-center gap-2 no-underline'
+const GO = 'min-h-11 px-4 rounded-xl bg-[#052d4a] text-white text-sm font-bold inline-flex items-center gap-2 no-underline'
 
 function PayoutsPanel({ rows, today }: { rows: QueueRow[] | null; today: string }) {
     if (!rows) return <Panel title="Payouts"><Unchecked /></Panel>
@@ -95,7 +95,7 @@ function TodoPanel({ data }: { data: HomeData }) {
                 <ul className="divide-y divide-slate-100 -my-2">
                     {items.map(i => (
                         <li key={i.label + i.value}>
-                            <Link href={i.href} className="min-h-[48px] py-2 flex items-center justify-between gap-3 no-underline text-sm font-medium text-slate-700 hover:text-[#0369a1]">
+                            <Link href={i.href} className="min-h-12 py-2 flex items-center justify-between gap-3 no-underline text-sm font-medium text-slate-700 hover:text-[#0369a1]">
                                 <span>{i.label}</span><Pill tone={i.tone}>{i.value}</Pill>
                             </Link>
                         </li>
@@ -116,7 +116,7 @@ function AgentsPanel({ rows, today }: { rows: HealthRow[] | null; today: string 
                 <ul className="divide-y divide-slate-100 -my-2">
                     {behind.map(r => (
                         <li key={r.agent}>
-                            <Link href={`/admin/insurance/follow-ups?agent=${r.agent}`} className="min-h-[48px] py-2 flex items-center justify-between gap-3 no-underline text-sm">
+                            <Link href={`/admin/insurance/follow-ups?agent=${r.agent}`} className="min-h-12 py-2 flex items-center justify-between gap-3 no-underline text-sm">
                                 <span className="font-semibold text-slate-800">{r.name}{r.oldest && <span className="block text-xs font-normal text-slate-500">oldest is {daysBetween(r.oldest, today)} days late</span>}</span>
                                 <span className="flex gap-1.5">
                                     {r.overdue > 0 && <Pill tone="red">{r.overdue} overdue</Pill>}

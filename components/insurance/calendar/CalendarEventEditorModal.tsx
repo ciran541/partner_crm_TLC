@@ -5,6 +5,7 @@ import { X, Save } from 'lucide-react'
 import { EVENT_KEYS, EVENT_KEY_LABELS } from '@/lib/types/calendar'
 import type { EconomicCalendarEvent, EconomicCalendarEventInput, EventKey } from '@/lib/types/calendar'
 import Spinner from '@/components/shared/Spinner'
+import { todaySgt } from '@/lib/shared/dates'
 
 interface Props {
     initial: EconomicCalendarEvent | null
@@ -16,7 +17,7 @@ interface Props {
 export default function CalendarEventEditorModal({ initial, saving, onSave, onClose }: Props) {
     const [eventKey, setEventKey] = useState<EventKey>(initial?.event_key ?? 'mas_mps')
     const [eventName, setEventName] = useState(initial?.event_name ?? EVENT_KEY_LABELS.mas_mps)
-    const [eventDate, setEventDate] = useState(initial?.event_date ?? new Date().toISOString().slice(0, 10))
+    const [eventDate, setEventDate] = useState(initial?.event_date ?? todaySgt())
     const [impactStars, setImpactStars] = useState(initial?.impact_stars ?? 5)
     const [adminNotes, setAdminNotes] = useState(initial?.admin_notes ?? '')
     const [hidden, setHidden] = useState(initial?.hidden ?? false)
@@ -35,7 +36,7 @@ export default function CalendarEventEditorModal({ initial, saving, onSave, onCl
     const canSave = eventName.trim() && eventDate && !saving
 
     return (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4" style={{ background: 'rgba(5,45,74,0.5)', backdropFilter: 'blur(4px)' }}>
+        <div className="fixed inset-0 z-100 flex items-center justify-center p-4" style={{ background: 'rgba(5,45,74,0.5)', backdropFilter: 'blur(4px)' }}>
             <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[90vh] overflow-hidden flex flex-col">
                 <div className="px-6 py-4 border-b border-slate-100 flex justify-between items-center bg-slate-50/50 shrink-0">
                     <h3 className="text-lg font-bold text-[#052d4a]">{initial ? 'Edit Event' : 'Add Event'}</h3>

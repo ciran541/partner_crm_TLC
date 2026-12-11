@@ -68,7 +68,7 @@ export default function BulkInactiveBar({ ids, onClear, onDone }: {
                         <div>
                             <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wide mb-1.5" htmlFor="bulk-date">Follow-up date *</label>
                             <input id="bulk-date" type="date" value={date} min={today} onChange={e => setDate(e.target.value)}
-                                className="w-full max-w-[220px] px-3 py-2.5 text-sm rounded-lg border border-slate-200 bg-white outline-none focus:border-[#03a9e7]" />
+                                className="w-full max-w-55 px-3 py-2.5 text-sm rounded-lg border border-slate-200 bg-white outline-none focus:border-[#03a9e7]" />
                             <div className="flex flex-wrap gap-1.5 mt-2">
                                 {[['Today', 0], ['Tomorrow', 1], ['1 week', 7], ['2 weeks', 14]].map(([label, days]) => {
                                     const v = addDays(today, days as number)

@@ -246,7 +246,7 @@ export default function RateDesk() {
                                     <p className="text-xs font-semibold text-slate-500">Note agents see on every {bank} package</p>
                                     {noteOpen ? (
                                         <div className="flex gap-3 items-end flex-wrap mt-1">
-                                            <textarea value={note} onChange={e => setNote(e.target.value)} rows={2} placeholder="e.g. Priority Mortgage Plus: deposit $200k for 0.05% off" className="flex-1 min-w-[240px] px-3 py-2 text-sm rounded-lg border border-slate-200 outline-none focus:border-[#03a9e7]" />
+                                            <textarea value={note} onChange={e => setNote(e.target.value)} rows={2} placeholder="e.g. Priority Mortgage Plus: deposit $200k for 0.05% off" className="flex-1 min-w-60 px-3 py-2 text-sm rounded-lg border border-slate-200 outline-none focus:border-[#03a9e7]" />
                                             <button type="button" disabled={busy || note.trim() === data.note} onClick={async () => { await saveNote(); setNoteOpen(false) }} className="btn-primary px-4 py-2.5 text-sm disabled:opacity-40">Save note</button>
                                         </div>
                                     ) : <p className="text-sm text-slate-700 mt-1 whitespace-pre-line">{data.note}</p>}
@@ -430,7 +430,7 @@ function Benchmarks({ onMessage }: { onMessage: (m: { type: 'success' | 'error';
     }
 
     const stale = sora && isSoraStale(sora.value_date, settings.soraStaleAfterDays)
-    const tile = 'rounded-xl border border-slate-200 px-4 py-3 min-w-[150px] flex-1'
+    const tile = 'rounded-xl border border-slate-200 px-4 py-3 min-w-37.5 flex-1'
     return (
         <section className="bg-white rounded-2xl border border-slate-200 p-4">
             <div className="flex items-center justify-between gap-3 mb-3">

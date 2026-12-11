@@ -66,7 +66,7 @@ function Content() {
             <PageTitle icon={ClipboardList} title="Cases" subtitle="Premium cases across every agent." />
             <FilterPills options={TABS} value={tab} onChange={setTab} accentColor="#03a9e7" scrollable />
             <div className="flex flex-wrap gap-2">
-                <label className="relative flex-1 min-w-[220px] max-w-sm">
+                <label className="relative flex-1 min-w-55 max-w-sm">
                     <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                     <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Client, mobile, email or agent" className={`${FIELD} w-full pl-9`} />
                 </label>
@@ -76,7 +76,7 @@ function Content() {
                 {!isTrack && <select aria-label="Case type" className={FIELD} value={type} onChange={e => setType(e.target.value)}>
                     <option value="">All types</option>{CASE_TYPES.map(t => <option key={t}>{t}</option>)}
                 </select>}
-                {(search || agent || type) && <button type="button" onClick={() => { setSearch(''); setAgent(''); setType('') }} className="min-h-[44px] px-2 text-xs text-slate-500">Clear filters</button>}
+                {(search || agent || type) && <button type="button" onClick={() => { setSearch(''); setAgent(''); setType('') }} className="min-h-11 px-2 text-xs text-slate-500">Clear filters</button>}
             </div>
 
             {isTrack && <TrackBoard search={search} agent={agent || undefined} readOnly hrefFor={id => `/admin/insurance/cases/${id}`} />}
@@ -107,9 +107,9 @@ function Content() {
                             })}
                         </tbody>
                     </table></div>
-                    <div className="px-4 py-2 border-t border-slate-100 text-xs text-slate-500 flex items-center justify-between min-h-[48px]">
+                    <div className="px-4 py-2 border-t border-slate-100 text-xs text-slate-500 flex items-center justify-between min-h-12">
                         <span>Showing {q.rows.length} of {q.total}</span>
-                        {q.hasMore && <button type="button" onClick={q.loadMore} disabled={q.loadingMore} className="min-h-[44px] px-3 font-semibold text-[#0369a1]">{q.loadingMore ? 'Loading…' : `Load more (${q.total - q.rows.length} remaining)`}</button>}
+                        {q.hasMore && <button type="button" onClick={q.loadMore} disabled={q.loadingMore} className="min-h-11 px-3 font-semibold text-[#0369a1]">{q.loadingMore ? 'Loading…' : `Load more (${q.total - q.rows.length} remaining)`}</button>}
                     </div>
                 </div>
             ))}

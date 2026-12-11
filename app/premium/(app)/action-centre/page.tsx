@@ -227,7 +227,7 @@ function Tabs({ counts, active, onPick }: { counts?: ActionCounts; active: Actio
                 const n = counts?.[t]
                 return (
                     <button key={t} type="button" role="tab" aria-selected={on} onClick={() => onPick(t)}
-                        className={`flex-1 shrink-0 min-h-[60px] px-3 rounded-xl text-center whitespace-nowrap transition-colors ${on ? 'bg-[#03a9e7] text-white' : 'text-slate-600 hover:bg-slate-100'}`}>
+                        className={`flex-1 shrink-0 min-h-15 px-3 rounded-xl text-center whitespace-nowrap transition-colors ${on ? 'bg-[#03a9e7] text-white' : 'text-slate-600 hover:bg-slate-100'}`}>
                         <span className="block text-xs font-semibold">{TABS[t].label}</span>
                         <span className={`block text-xl font-extrabold leading-tight ${on ? '' : n ? TABS[t].tone : 'text-slate-300'}`}>{n ?? '–'}</span>
                     </button>
@@ -255,7 +255,7 @@ function TabEmpty({ tab, counts, onPick }: { tab: ActionTab; counts: ActionCount
             <p className="text-sm font-semibold text-slate-700">{TABS[tab].empty}</p>
             {next && (
                 <button type="button" onClick={() => onPick(next)}
-                    className="min-h-[44px] px-4 rounded-full bg-[#03a9e7] text-white text-sm font-bold inline-flex items-center gap-1.5">
+                    className="min-h-11 px-4 rounded-full bg-[#03a9e7] text-white text-sm font-bold inline-flex items-center gap-1.5">
                     Go to {TABS[next].label} ({counts[next]}) <ArrowRight size={14} />
                 </button>
             )}
@@ -326,23 +326,23 @@ function Later({ today, soonEnd, card }: { today: string; soonEnd: string; card:
                 label never truncates. Month appears only once a year is
                 picked (a greyed-out control reads as broken). Wraps on iPad portrait. */}
             <div className="flex flex-wrap gap-2 mb-3">
-                <label className="relative flex-1 min-w-[220px]">
+                <label className="relative flex-1 min-w-55">
                     <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                     <input value={search} maxLength={80} onChange={e => setSearch(e.target.value)} placeholder="Client name or mobile"
                         className={`${FILTER} w-full pl-8`} />
                 </label>
-                <select value={stage} onChange={e => setStage(e.target.value)} className={`${FILTER} w-[170px]`} aria-label="Status">
+                <select value={stage} onChange={e => setStage(e.target.value)} className={`${FILTER} w-42.5`} aria-label="Status">
                     <option value="">All statuses</option>
                     {PIPELINE_STAGES.map(s => <option key={s} value={s}>{stageLabel(s)}</option>)}
                 </select>
                 <select value={year} onChange={e => { setYear(e.target.value); if (!e.target.value) setMonthFilter('') }}
-                    className={`${FILTER} w-[128px]`} aria-label="Year">
+                    className={`${FILTER} w-32`} aria-label="Year">
                     <option value="">All years</option>
                     {years.map(y => <option key={y} value={y}>{y}</option>)}
                 </select>
                 {year && (
                     <select value={monthFilter} onChange={e => setMonthFilter(e.target.value)}
-                        className={`${FILTER} w-[140px]`} aria-label="Month">
+                        className={`${FILTER} w-35`} aria-label="Month">
                         <option value="">All months</option>
                         {MONTHS.map((m, i) => <option key={m} value={String(i + 1)}>{m} {year}</option>)}
                     </select>

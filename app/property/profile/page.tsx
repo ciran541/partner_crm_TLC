@@ -94,6 +94,8 @@ function PropertyProfileContent() {
                 access_denied: 'You denied calendar access. Connect again to enable sync.',
                 token_exchange: 'Failed to complete Google authorisation. Please try again.',
                 no_code: 'Google did not return an authorisation code. Please try again.',
+                state_mismatch: 'That connection link wasn’t started from this page. Tap Connect Google Calendar here to try again.',
+                save_failed: 'Google approved, but HUB couldn’t save the connection. Please try again.',
             }
             setCalendarError(msgs[calErr] ?? 'Google Calendar connection failed. Please try again.')
             router.replace('/property/profile')

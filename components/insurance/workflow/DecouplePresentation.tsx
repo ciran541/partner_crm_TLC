@@ -45,7 +45,7 @@ export default function DecouplePresentation({
     }
 
     return (
-        <div className="fixed inset-0 z-[120] bg-slate-100 flex flex-col">
+        <div className="fixed inset-0 z-120 bg-slate-100 flex flex-col">
             <div className="shrink-0 bg-white/90 backdrop-blur border-b border-slate-200 px-4 sm:px-6 py-3 flex items-center justify-between gap-3">
                 <p className="text-sm font-semibold text-[#052d4a] flex items-center gap-2">
                     <Sparkles size={15} className="text-[#03a9e7]" /> Client presentation

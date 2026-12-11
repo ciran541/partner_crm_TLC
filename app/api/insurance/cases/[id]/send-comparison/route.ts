@@ -8,6 +8,7 @@ import { buildCompareReportHtml } from '@/lib/insurance/compareReport'
 import { generatePdf } from '@/lib/email/generatePdf'
 import { sendPackageComparison } from '@/lib/email/sendPackageComparison'
 import { settingsFor } from '@/lib/settings/server'
+import { claimCooldown, rateLimitUser, releaseCooldown } from '@/lib/rateLimit'
 
 // POST /api/insurance/cases/[id]/send-comparison
 // Body: { packageIds: string[], loan?: number, tenure?: number }
@@ -48,7 +49,7 @@ export async function POST(
 
     if (error) {
         console.error('[send-comparison] case query failed:', error.message)
-        return NextResponse.json({ error: `Failed to load case: ${error.message}` }, { status: 500 })
+        return NextResponse.json({ error: 'Couldn’t load this case. Try again.' }, { status: 500 })
     }
     if (!row) {
         return NextResponse.json({ error: 'Case not found' }, { status: 404 })
@@ -79,6 +80,14 @@ export async function POST(
         return NextResponse.json({ error: 'Selected packages could not be found' }, { status: 404 })
     }
 
+    // Launches Chromium and emails the client: an hourly cap per agent, and no
+    // repeat to the same case within a minute (double-tap). Audit 6.1.
+    const limited = await rateLimitUser(user.id, 'send-comparison', 'heavy')
+    if (limited) return limited
+    const cooldownKey = `send-comparison:${caseId}`
+    const cooling = await claimCooldown(cooldownKey, 60, 'This comparison was just emailed to the client. Wait a minute before sending it again.')
+    if (cooling) return cooling
+
     try {
         const html = buildCompareReportHtml({
             packages, sora, loan, tenureYears: tenure,
@@ -97,6 +106,7 @@ export async function POST(
             pdfBuffer,
         })
     } catch (e) {
+        await releaseCooldown(cooldownKey)   // nothing was sent: let them retry now
         const message = e instanceof Error ? e.message : 'Failed to generate or send the comparison'
         console.error('[send-comparison] failed:', message)
         return NextResponse.json({ error: message }, { status: 502 })

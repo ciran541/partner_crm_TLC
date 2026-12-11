@@ -183,7 +183,7 @@ export default function RateCompareModal({
                             {packages.map(pkg => {
                                 const locked = pkg.lockin_years > 0
                                 return (
-                                    <div key={pkg.id} className="flex-1 min-w-[210px] px-3 py-3 border-l border-slate-200">
+                                    <div key={pkg.id} className="flex-1 min-w-52.5 px-3 py-3 border-l border-slate-200">
                                         <div className="flex items-start justify-between gap-2">
                                             <div className="min-w-0">
                                                 <p className="text-sm font-semibold text-[#052d4a] truncate flex items-center gap-1">
@@ -308,7 +308,7 @@ export default function RateCompareModal({
 
                 {/* Footer actions */}
                 <div className="flex items-center justify-between gap-3 flex-wrap px-5 py-3 border-t border-slate-100 bg-slate-50/50">
-                    <div className="text-[12px] min-h-[18px]">
+                    <div className="text-[12px] min-h-4.5">
                         {msg && <span className={msg.ok ? 'text-emerald-600 font-medium' : 'text-red-500'}>{msg.text}</span>}
                     </div>
                     <div className="flex items-center gap-2">
@@ -350,7 +350,7 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 
 function Cell({ children, muted }: { children: React.ReactNode; muted?: boolean }) {
     return (
-        <div className={`flex-1 min-w-[210px] px-3 py-2.5 border-l border-slate-200 text-[12px] tabular-nums ${muted ? 'text-slate-300' : 'text-slate-700'}`}>
+        <div className={`flex-1 min-w-52.5 px-3 py-2.5 border-l border-slate-200 text-[12px] tabular-nums ${muted ? 'text-slate-300' : 'text-slate-700'}`}>
             {children}
         </div>
     )

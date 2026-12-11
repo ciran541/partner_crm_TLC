@@ -10,6 +10,7 @@ import Spinner from '@/components/shared/Spinner'
 import Skeleton from '@/components/shared/Skeleton'
 import EmptyState from '@/components/shared/EmptyState'
 import { askConfirm } from '@/components/shared/ConfirmDialog'
+import { getJson } from '@/lib/shared/getJson'
 
 // Admin QA console. Discovery + extraction are fully automated via the daily
 // cron (/api/cron/bank-intelligence) + "Check for new reports" here — this
@@ -106,11 +107,17 @@ export default function BankIntelligenceAdminView() {
             })
             const json = await res.json()
             if (!res.ok) throw new Error(json.error ?? 'Extraction failed')
-            const refreshed = await fetch('/api/admin/insurance/bank-intelligence').then(r => r.json())
-            const updated = (refreshed.data ?? []).find((r: BankIntelligenceReport) => r.id === reviewing.id)
-            if (updated) setReviewing(updated)
-            setReports(refreshed.data ?? [])
-            setAlert({ type: 'success', message: 'Extraction re-run.' })
+            // A failed refresh used to wipe the whole list (data ?? []); now the
+            // re-run still counts and the list on screen stays (audit X.1).
+            try {
+                const refreshed = await getJson<{ data?: BankIntelligenceReport[] }>('/api/admin/insurance/bank-intelligence')
+                const updated = (refreshed.data ?? []).find(r => r.id === reviewing.id)
+                if (updated) setReviewing(updated)
+                setReports(refreshed.data ?? [])
+                setAlert({ type: 'success', message: 'Extraction re-run.' })
+            } catch {
+                setAlert({ type: 'success', message: 'Extraction re-run. Refresh the page to see the new summary.' })
+            }
         } catch (e: any) {
             setAlert({ type: 'error', message: e.message })
         } finally {

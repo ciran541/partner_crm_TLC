@@ -84,7 +84,7 @@ export default function CaseJourney({ caseId, parentId, hrefFor }: {
                     const when = c.stage === 'Closed Won' && cw.closed_at ? `Closed ${fmtDate(cw.closed_at)}` : `Opened ${fmtDate(c.created_at)}`
                     return (
                         <li key={c.id} className="ml-5">
-                            <span className={`absolute -left-[7px] mt-1.5 w-3 h-3 rounded-full border-2 border-white ${isSelf ? 'bg-[#03a9e7]' : 'bg-slate-300'}`} />
+                            <span className={`absolute -left-1.75 mt-1.5 w-3 h-3 rounded-full border-2 border-white ${isSelf ? 'bg-[#03a9e7]' : 'bg-slate-300'}`} />
                             <div className={`rounded-xl border px-4 py-3 ${isSelf ? 'border-sky-200 bg-sky-50/40' : 'border-slate-100'}`}>
                                 <div className="flex flex-wrap items-center gap-2">
                                     <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Cycle {i + 1}</span>

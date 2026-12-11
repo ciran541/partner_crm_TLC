@@ -25,7 +25,12 @@ export function effectiveRate(entry: RateScheduleEntry, sora: SoraRates | null):
     // each bank sets them. Resolve from admin-maintained bank_benchmarks table if available.
     if (/fhr|fdr|\bfd\b|board|fixed deposit/.test(ref)) {
         if (sora?.benchmarks) {
-            const match = Object.keys(sora.benchmarks).find(k => ref.includes(k.toLowerCase()))
+            // The LONGEST benchmark name found in the reference wins, so "FHR12"
+            // is never priced as "FHR1" (or "FHR24" as "FHR2") because of key
+            // order (audit 2.3).
+            const match = Object.keys(sora.benchmarks)
+                .filter(k => k && ref.includes(k.toLowerCase()))
+                .sort((a, b) => b.length - a.length)[0]
             if (match != null) {
                 const base = sora.benchmarks[match]
                 return { rate: base + sign * entry.spread, note: `${match} ${base.toFixed(4)}%` }

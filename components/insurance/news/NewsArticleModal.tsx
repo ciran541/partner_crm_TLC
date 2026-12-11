@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { X, Save } from 'lucide-react'
 import { NewsArticleInput, NEWS_SOURCES } from '@/lib/types/news'
 import Spinner from '@/components/shared/Spinner'
+import { todaySgt } from '@/lib/shared/dates'
 
 interface Props {
     saving: boolean
@@ -16,7 +17,7 @@ export default function NewsArticleModal({ saving, onSave, onClose }: Props) {
     const [title, setTitle] = useState('')
     const [url, setUrl] = useState('')
     const [description, setDescription] = useState('')
-    const [publishedAt, setPublishedAt] = useState(new Date().toISOString().slice(0, 10))
+    const [publishedAt, setPublishedAt] = useState(todaySgt())
 
     const source = NEWS_SOURCES.find(s => s.key === sourceKey) ?? NEWS_SOURCES[0]
 
@@ -34,7 +35,7 @@ export default function NewsArticleModal({ saving, onSave, onClose }: Props) {
     const canSave = title.trim() && url.trim() && !saving
 
     return (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4" style={{ background: 'rgba(5,45,74,0.5)', backdropFilter: 'blur(4px)' }}>
+        <div className="fixed inset-0 z-100 flex items-center justify-center p-4" style={{ background: 'rgba(5,45,74,0.5)', backdropFilter: 'blur(4px)' }}>
             <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[90vh] overflow-hidden flex flex-col">
                 <div className="px-6 py-4 border-b border-slate-100 flex justify-between items-center bg-slate-50/50 shrink-0">
                     <h3 className="text-lg font-bold text-[#052d4a]">Add Article (QA)</h3>

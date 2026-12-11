@@ -8,6 +8,7 @@ import ImpactStars from '@/components/insurance/resources/ImpactStars'
 import CountdownBadge from '@/components/insurance/resources/CountdownBadge'
 import CalendarGridView from '@/components/insurance/resources/CalendarGridView'
 import type { EconomicCalendarEvent, EventKey } from '@/lib/types/calendar'
+import { todaySgt } from '@/lib/shared/dates'
 
 // Premium-tier feature — property page for
 // app/api/insurance/resources/calendar (already permits property agents
@@ -39,7 +40,7 @@ export default function PropertyCalendarPage() {
     if (loading) return <div className="flex justify-center py-24"><Spinner /></div>
     if (fetchErr) return <div className="card text-center py-12 text-sm text-red-500">{fetchErr}</div>
 
-    const today = new Date().toISOString().slice(0, 10)
+    const today = todaySgt()
     const upcoming = events.filter(e => e.event_date >= today)
     // Past events are only worth listing once they carry an outcome — a figure or
     // a link to the published statement. A past date on its own tells an agent

@@ -9,7 +9,8 @@ import { History, TrendingDown, TrendingUp, Trophy, X } from 'lucide-react'
  *   [ Month | Year | All Time ]                         [ Payout history ]
  *   Awaiting payout  $1,620        Commission earned  $3,240
  *   Total outstanding · 1 case     This month
- *   Last month (October)  $2,700                          ▲ 20.0%
+ *   Last month (October, full month)  $2,700
+ *   (Year view: "Same period last year (Jan–Nov 2025)  $24,300   ▲ 20.0%")
  *
  * Commission EARNED counts the agent's share by the month the case was marked
  * Closed Won (SGT), whether or not TLC has paid it yet (closed_won_by_month's
@@ -61,8 +62,20 @@ export default function EarningsOverview({ awaiting, awaitingCases, earned: mont
             : sum(() => true)
     const totalSub = period === 'month' ? 'This month' : period === 'year' ? `This year (${thisYear})` : 'Since joining HUB'
 
-    const previous = period === 'month' ? sum(m => m === lastMonth) : sum(m => m.startsWith(lastYear))
-    const change = previous > 0 ? ((total - previous) / previous) * 100 : null
+    // Compare like with like (audit 1.2). Year: Jan–this month vs the SAME months
+    // last year, as the Dashboard does (it used to be this year so far vs ALL of
+    // last year: about −80% in March for a normal year). Month: this month is
+    // never finished and we only have monthly totals, so last month's figure is
+    // shown for reference with no % change.
+    const thisMonthNum = Number(currentMonth.slice(5, 7))
+    const previous = period === 'month'
+        ? sum(m => m === lastMonth)
+        : sum(m => m.startsWith(lastYear) && Number(m.slice(5, 7)) <= thisMonthNum)
+    const change = period === 'year' && previous > 0 ? ((total - previous) / previous) * 100 : null
+    const shortMonth = (n: number) => new Date(2000, n - 1, 1).toLocaleDateString('en-SG', { month: 'short' })
+    const previousLabel = period === 'month'
+        ? `Last month (${monthName(lastMonth)}, full month)`
+        : thisMonthNum === 12 ? `Last year (${lastYear})` : `Same period last year (Jan–${shortMonth(thisMonthNum)} ${lastYear})`
     const best = earned.reduce<MonthTotal | null>((b, p) => (!b || Number(p.agent_share) > Number(b.agent_share) ? p : b), null)
 
     const tabs: { key: Period; label: string }[] = [
@@ -111,9 +124,7 @@ export default function EarningsOverview({ awaiting, awaitingCases, earned: mont
                 ) : (
                     <>
                         <div>
-                            <p className="text-xs font-semibold text-slate-500">
-                                {period === 'month' ? `Last month (${monthName(lastMonth)})` : `Last year (${lastYear})`}
-                            </p>
+                            <p className="text-xs font-semibold text-slate-500">{previousLabel}</p>
                             <p className="text-xl font-extrabold text-[#052d4a] mt-0.5">{loaded ? money(previous) : '…'}</p>
                         </div>
                         <div className="text-right">

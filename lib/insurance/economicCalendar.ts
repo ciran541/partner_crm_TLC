@@ -36,6 +36,7 @@
 import { createAdminClient } from '@/lib/supabase/admin'
 import type { EconomicCalendarEvent, EconomicCalendarEventInput, EventKey } from '@/lib/types/calendar'
 import { EVENT_KEYS } from '@/lib/types/calendar'
+import { todaySgt } from '@/lib/shared/dates'
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
 
@@ -306,7 +307,7 @@ export async function importCpiIcsDates(icsContent: string): Promise<{ imported:
  */
 export async function refreshAll(): Promise<{ fomcUpserted: number; cpiUpdated: number; resultsLinked: number }> {
     const admin = createAdminClient()
-    const today = new Date().toISOString().slice(0, 10)
+    const today = todaySgt()
 
     const fomcDates = await fetchFomcDates()
     let fomcUpserted = 0

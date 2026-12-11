@@ -70,7 +70,7 @@ export default function CalendarGridView({ events }: { events: EconomicCalendarE
 
     return (
         <div className="space-y-3">
-            <div className="card !p-4">
+            <div className="card p-4!">
                 <div className="flex items-center justify-between mb-4">
                     <div className="flex items-center gap-2">
                         <button onClick={() => goToMonth(-1)} className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500"><ChevronLeft size={18} /></button>
@@ -94,7 +94,7 @@ export default function CalendarGridView({ events }: { events: EconomicCalendarE
                             <button
                                 key={iso}
                                 onClick={() => dayEvents.length > 0 && setSelectedDate(isSelected ? null : iso)}
-                                className={`min-h-[64px] rounded-lg border p-1.5 text-left transition-colors ${
+                                className={`min-h-16 rounded-lg border p-1.5 text-left transition-colors ${
                                     isSelected ? 'border-[#03a9e7] bg-sky-50' : 'border-slate-100'
                                 } ${inMonth ? 'bg-white' : 'bg-slate-50/50'} ${dayEvents.length > 0 ? 'cursor-pointer hover:border-[#03a9e7]' : 'cursor-default'}`}
                             >
@@ -115,7 +115,7 @@ export default function CalendarGridView({ events }: { events: EconomicCalendarE
             </div>
 
             {selectedDate && selectedEvents.length > 0 && (
-                <div className="card !p-4 space-y-3">
+                <div className="card p-4! space-y-3">
                     <p className="text-xs font-semibold text-slate-400 uppercase tracking-wide">
                         {new Date(selectedDate).toLocaleDateString('en-SG', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
                     </p>

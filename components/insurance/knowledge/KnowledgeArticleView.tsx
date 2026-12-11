@@ -18,7 +18,7 @@ export function ArticleSource({ article: a }: { article: Pick<KnowledgeArticle, 
     const link = a.source && URL.canParse(a.source) && /^https?:/.test(a.source) ? a.source : null
     const agency = officialName(link)
     return (
-        <p className="text-xs text-slate-500 mt-3 break-words">
+        <p className="text-xs text-slate-500 mt-3 wrap-break-word">
             {agency && link && <>TLC guidance, based on <a href={link} target="_blank" rel="noopener noreferrer" className="text-[#0369a1] underline">{agency}</a></>}
             {a.source && !agency && <>Source: {link
                 ? <a href={link} target="_blank" rel="noopener noreferrer" className="text-[#0369a1] underline">{new URL(link).hostname.replace(/^www\./, '')}</a>

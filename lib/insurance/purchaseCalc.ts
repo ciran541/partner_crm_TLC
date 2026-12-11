@@ -21,7 +21,7 @@ import {
     STRESS_TEST_RATE,
     DEFAULT_REFERENCE_RATE,
 } from '@/lib/insurance/loanCalc'
-import { calculateBSD, absdRate, worstResidency, type Residency } from '@/lib/insurance/stampDuty'
+import { calculateBSD, absdRate, absdForBuyers, type Residency } from '@/lib/insurance/stampDuty'
 import type { PurchaseWorkflow } from '@/lib/types/workflow'
 
 // ─── Property types ───────────────────────────────────────────────────────────
@@ -211,19 +211,16 @@ export function calculateABSD(args: {
     outstanding: OutstandingLoans
     residentialPropertiesOwned?: '1' | '2' | '3plus'
     married?: boolean
-}): { amount: number; ratePct: number; residency: Residency } {
-    // Married couples with at least one SC benefit from SC-rate ABSD (remission available).
-    // Unmarried joint purchasers use the worst-case (highest) rate.
-    const residency = args.married && args.residencies.includes('singaporean')
-        ? 'singaporean'
-        : worstResidency(args.residencies)
+}): { amount: number; ratePct: number; residency: Residency; remission: boolean } {
     // Residential properties owned drives ABSD; fall back to mortgage loans if not set.
     const propertyCount: 1 | 2 | 3 = args.residentialPropertiesOwned === '3plus' ? 3
         : args.residentialPropertiesOwned === '2' ? 2
         : args.residentialPropertiesOwned === '1' ? 1
         : outstandingToCount(args.outstanding)
-    const rate = absdRate(residency, propertyCount)
-    return { amount: args.price * rate, ratePct: rate * 100, residency }
+    // Joint-buyer rules (highest rate; married-couple remission on the FIRST
+    // home only) live in stampDuty.ts, shared with the calculator pages.
+    const { rate, residency, remission } = absdForBuyers({ residencies: args.residencies, married: args.married, propertyCount })
+    return { amount: args.price * rate, ratePct: rate * 100, residency, remission }
 }
 
 export function legalFee(type?: PurchasePropertyType | null): number {
@@ -406,6 +403,8 @@ export interface PurchaseComputation {
     absd: number
     absdRatePct: number
     absdResidency: Residency
+    /** Married-couple remission lowered the rate (first home only). */
+    absdRemission: boolean
     legalFee: number
     valuationFee: number
     weightedAge: number | null
@@ -459,6 +458,7 @@ export function computePurchase(inputs: PurchaseInputs): PurchaseComputation {
         absd: stamp.amount,
         absdRatePct: stamp.ratePct,
         absdResidency: stamp.residency,
+        absdRemission: stamp.remission,
         legalFee: legalFee(inputs.propertyType),
         valuationFee: valuationFee(inputs.propertyType, price),
         weightedAge: age,

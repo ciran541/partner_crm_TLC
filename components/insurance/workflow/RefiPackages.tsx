@@ -167,7 +167,7 @@ export default function RefiPackages({
 
     return (
         <>
-        <div className="rounded-xl border border-[#03a9e7]/30 bg-gradient-to-b from-sky-50/60 to-white overflow-hidden">
+        <div className="rounded-xl border border-[#03a9e7]/30 bg-linear-to-b from-sky-50/60 to-white overflow-hidden">
             <div className="px-4 py-3 border-b border-slate-100 flex items-center gap-2">
                 <span className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-[#03a9e7]/15"><Sparkles size={15} className="text-[#03a9e7]" /></span>
                 <div>
@@ -240,13 +240,13 @@ export default function RefiPackages({
                             const colExpanded = expandedCols.has(col.key)
                             const shown = colExpanded ? items : items.slice(0, COLUMN_LIMIT)
                             return (
-                                <div key={col.key} className="w-[288px] flex-shrink-0">
+                                <div key={col.key} className="w-[288px] shrink-0">
                                     <div className="mb-2 px-0.5">
                                         <div className="flex items-center justify-between mb-1.5">
                                             <span className="font-bold text-[12px] text-[#052d4a] tracking-tight">{col.label}</span>
                                             <span className="text-[11px] font-medium text-slate-400 tabular-nums">{items.length}</span>
                                         </div>
-                                        <div className="h-[2px] rounded-full" style={{ background: col.accentHex }} />
+                                        <div className="h-0.5 rounded-full" style={{ background: col.accentHex }} />
                                     </div>
                                     <div className="space-y-3">
                                         {shown.map((r, i) => card(r, i === 0))}

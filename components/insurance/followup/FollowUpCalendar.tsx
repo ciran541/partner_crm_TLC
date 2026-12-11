@@ -93,7 +93,7 @@ export default function FollowUpCalendar({
 
             <div className="grid grid-cols-7 gap-1">
                 {cells.map((day, i) => {
-                    if (day === null) return <div key={`blank-${i}`} className="min-h-[68px] rounded-lg bg-slate-50/40" />
+                    if (day === null) return <div key={`blank-${i}`} className="min-h-17 rounded-lg bg-slate-50/40" />
 
                     const date = ymd(new Date(year, monthIndex, day))
                     const items = byDate.get(date)
@@ -105,7 +105,7 @@ export default function FollowUpCalendar({
                         <button
                             key={date}
                             onClick={() => onSelectDate(isSelected ? null : date)}
-                            className={`min-h-[68px] p-1 rounded-lg border text-left align-top transition-colors ${
+                            className={`min-h-17 p-1 rounded-lg border text-left align-top transition-colors ${
                                 isSelected
                                     ? 'border-[#03a9e7] bg-sky-50 ring-2 ring-[#03a9e7]/20'
                                     : items

@@ -160,7 +160,7 @@ export function AgentEarningsView({ agentId, title, subtitle, isAdmin, onRecordP
         : { label: 'Paid', color: '#16a34a', bg: '#f0fdf4' }
 
     return (
-        <div className="max-w-[1200px] mx-auto flex flex-col gap-5">
+        <div className="max-w-300 mx-auto flex flex-col gap-5">
             <div>
                 {onBack && (
                     <button onClick={onBack} className="flex items-center gap-1.5 text-sm on-navy-muted hover:text-white mb-2">
