@@ -11,6 +11,7 @@
     "db:push": "node scripts/db-push.mjs",
     "db:backup": "node scripts/db-backup.mjs",
     "db:restore": "node scripts/db-restore.mjs",
+    "drive-sync": "node scripts/drive-sync-now.mjs",
     "test": "vitest run",
     "test:db": "vitest run --config vitest.db.config.mts",
     "seed:cases": "node scripts/seed-cases.mjs"
