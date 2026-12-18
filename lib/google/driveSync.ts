@@ -44,7 +44,10 @@ export async function findOrCreateFolder(
     const { data } = await drive.files.list({
         q: `name='${escaped}' and '${parentId}' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false`,
         fields: 'files(id)',
-        spaces: 'drive',
+        // The root folder lives in a Shared Drive (service accounts have no storage of their own)
+        corpora: 'allDrives',
+        includeItemsFromAllDrives: true,
+        supportsAllDrives: true,
     })
 
     const existing = data.files?.[0]?.id
@@ -57,6 +60,7 @@ export async function findOrCreateFolder(
             parents: [parentId],
         },
         fields: 'id',
+        supportsAllDrives: true,
     })
 
     if (!created.id) throw new Error(`Drive did not return an id for folder "${name}"`)
@@ -75,6 +79,7 @@ export async function uploadFileToDrive(
         requestBody: { name, parents: [parentId] },
         media: { mimeType, body: Readable.from(buffer) },
         fields: 'id',
+        supportsAllDrives: true,
     })
 
     if (!data.id) throw new Error(`Drive did not return an id for file "${name}"`)

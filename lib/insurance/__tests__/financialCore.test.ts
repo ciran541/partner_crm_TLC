@@ -15,6 +15,8 @@ import {
     computeBsdBreakdown,
     absdRate,
     absdForBuyers,
+    absdAmount,
+    roundDutyDown,
     worstResidency,
 } from '@/lib/insurance/stampDuty'
 import {
@@ -58,11 +60,36 @@ describe('calculateBSD', () => {
         expect(calculateBSD(-500_000)).toBe(0)
     })
 
-    it('breakdown tiers sum to the total', () => {
+    it('breakdown tiers sum to the total before rounding down to the dollar', () => {
         const { total, tiers } = computeBsdBreakdown(2_345_678)
         const sum = tiers.reduce((s, t) => s + t.amount, 0)
-        expect(sum).toBeCloseTo(total, 6)
-        expect(total).toBeCloseTo(calculateBSD(2_345_678), 6)
+        expect(sum).toBeCloseTo(86_883.9, 6)
+        expect(total).toBe(86_883)
+        expect(calculateBSD(2_345_678)).toBe(86_883)
+    })
+
+    // IRAS rounds stamp duty DOWN to the whole dollar (audit 2.6).
+    it('rounds BSD down to the dollar, never up', () => {
+        expect(calculateBSD(1_000_001)).toBe(24_600)    // 24,600.03
+        expect(calculateBSD(1_000_019)).toBe(24_600)    // 24,600.57: rounding would give 24,601
+        expect(Number.isInteger(calculateBSD(1_234_567))).toBe(true)
+    })
+})
+
+describe('roundDutyDown / absdAmount', () => {
+    it('rounds down, but float noise just under a whole dollar stays whole', () => {
+        expect(roundDutyDown(1234.99)).toBe(1234)
+        expect(roundDutyDown(29_999.9999999)).toBe(30_000)
+        expect(roundDutyDown(0)).toBe(0)
+        expect(roundDutyDown(-5)).toBe(0)
+    })
+
+    it('ABSD amount is price × rate rounded down', () => {
+        expect(absdAmount(1_234_567, 0.2)).toBe(246_913)   // 246,913.4
+        expect(absdAmount(1_000_003, 0.05)).toBe(50_000)   // 50,000.15
+        expect(absdAmount(1_500_000, 0.6)).toBe(900_000)
+        expect(absdAmount(1_000_000, 0)).toBe(0)
+        expect(absdAmount(0, 0.6)).toBe(0)
     })
 })
 

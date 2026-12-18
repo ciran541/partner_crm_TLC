@@ -2,6 +2,7 @@ import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 import { canAccessAdmin, getSafeRoute } from '@/lib/permissions'
 import type { AppType, UserRole } from '@/lib/types/shared'
+import { checkSingleSession, type ActiveSession } from '@/lib/auth/singleSession'
 
 /**
  * Edge auth gate + session refresh for the Premium (/premium) and property apps and
@@ -17,19 +18,21 @@ import type { AppType, UserRole } from '@/lib/types/shared'
  * Also enforces account activation: disabled/pending accounts are bounced with
  * ?reason=suspended.
  *
- * Single concurrent session is enforced separately, at the Supabase Auth level:
- * /api/auth/register-session calls admin.signOut(token, 'others') on every login,
- * which revokes the previous device's refresh token server-side. That device's
- * next supabase.auth.getUser() call below authoritatively fails, so it falls
- * straight into the plain "no user" branch — no local session bookkeeping needed.
+ * Agents are signed in on one device at a time (lib/auth/singleSession.ts):
+ * the most recent sign-in becomes the active session and signs the others out;
+ * an older session that still reaches a page is signed out here and sent to
+ * /login?reason=elsewhere. Admins are exempt.
  */
 
-type ProfileGuard = { status: string; role: UserRole; app_type: AppType }
+type ProfileGuard = ActiveSession & { status: string; role: UserRole; app_type: AppType }
 
 async function fetchProfileGuard(userId: string): Promise<ProfileGuard | null> {
     try {
         const res = await fetch(
-            `${process.env.NEXT_PUBLIC_SUPABASE_URL}/rest/v1/profiles?id=eq.${userId}&select=status,role,app_type&limit=1`,
+            // select=* (not a column list) so this keeps working before the
+            // single-session columns exist: a missing column would fail the whole
+            // lookup, and with it the disabled-account check.
+            `${process.env.NEXT_PUBLIC_SUPABASE_URL}/rest/v1/profiles?id=eq.${userId}&select=*&limit=1`,
             {
                 headers: {
                     apikey: process.env.SUPABASE_SERVICE_ROLE_KEY!,
@@ -105,6 +108,16 @@ export async function middleware(request: NextRequest) {
             const url = request.nextUrl.clone()
             url.pathname = '/login'
             url.search = '?reason=suspended'
+            return redirectTo(url)
+        }
+
+        // Signed in on another device since: sign this one out (clears the
+        // cookies) and say why on the login page.
+        if (isProtected && await checkSingleSession(supabase, user.id, profile) === 'replaced') {
+            await supabase.auth.signOut({ scope: 'local' })
+            const url = request.nextUrl.clone()
+            url.pathname = '/login'
+            url.search = '?reason=elsewhere'
             return redirectTo(url)
         }
 

@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import * as Sentry from '@sentry/nextjs'
 
 type CronGuardResult =
     | { authorized: true }
@@ -19,6 +20,8 @@ export function requireCronAuth(request: Request): CronGuardResult {
     if (!secret) {
         if (process.env.NODE_ENV === 'production') {
             console.error('[cron] CRON_SECRET is not set — refusing to run in production')
+            // Every daily job is off until it's set: make that loud, not just a log line.
+            Sentry.captureMessage('CRON_SECRET is not set: every daily job is refusing to run', 'error')
             return {
                 authorized: false,
                 response: NextResponse.json({ error: 'CRON_SECRET not configured' }, { status: 503 }),

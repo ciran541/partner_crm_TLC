@@ -50,7 +50,7 @@ Every cron also has a manual "Refresh now" path in the relevant admin console, s
 
 ## Backups & recovery
 
-Runbooks: [BACKUP_SETUP.md](BACKUP_SETUP.md) and [DISASTER_RECOVERY.md](DISASTER_RECOVERY.md). The structural half of recovery is already in the repo: `supabase/migrations/` can rebuild the entire schema (incl. RLS) on an empty project; `schema/full_current_schema.sql` is the human-readable reference (`npm run sync-schema` regenerates it). Data is the part that needs the backup runbooks.
+Database backups are Supabase Pro's own (daily, kept 7 days), plus a local snapshot taken by `npm run db:push` just before every migration. Uploaded documents are in neither; the Drive mirror is meant to hold those. Runbook: [DISASTER_RECOVERY.md](DISASTER_RECOVERY.md) ([BACKUP_SETUP.md](BACKUP_SETUP.md) is the stopped R2 dump, kept for reference). The structural half of recovery is already in the repo: `supabase/migrations/` can rebuild the entire schema (incl. RLS) on an empty project; `schema/full_current_schema.sql` is the human-readable reference (`npm run sync-schema` regenerates it). Data is the part that needs the backup runbooks.
 
 ## Monitoring & errors
 

@@ -4,7 +4,7 @@
  * the ones that are missing.
  */
 
-import { absdRate, computeBsdBreakdown, type Residency } from '@/lib/insurance/stampDuty'
+import { absdAmount, absdRate, computeBsdBreakdown, type Residency } from '@/lib/insurance/stampDuty'
 import { CANCELLATION_FEE_RATE, MIN_TENURE, monthlyInstallment } from '@/lib/insurance/loanCalc'
 import { computePurchase, locksOutstandingToZero, OPTION_MATRIX, optionTenure, propertyMeta, PURCHASE_PROPERTY_TYPES, type OutstandingLoans, type PurchasePropertyType } from '@/lib/insurance/purchaseCalc'
 import { REFI_PROPERTY_TYPES, refiPropertyMeta, tenureRange, type RefiPropertyType } from '@/lib/insurance/refiCalc'
@@ -156,7 +156,7 @@ export function runCalc(kind: CalcKind, question: string, given: CalcValues = {}
     } else if (kind === 'absd') {
         const r = values.residency as Residency
         const rate = absdRate(r, n('count') as 1 | 2 | 3)
-        lines.push({ label: 'ABSD rate', value: pct(rate) }, { label: 'ABSD', value: $0(n('price') * rate), main: true })
+        lines.push({ label: 'ABSD rate', value: pct(rate) }, { label: 'ABSD', value: $0(absdAmount(n('price'), rate)), main: true })
         notes.push('One buyer, not a joint purchase. Couples may qualify for relief.')
         if (r === 'foreigner') notes.push('Some nationalities get Singapore Citizen treatment under trade agreements. Check the passport with IRAS rules first.')
     } else if (kind === 'cancellation') {

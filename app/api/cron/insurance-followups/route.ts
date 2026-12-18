@@ -1,5 +1,4 @@
-import { NextResponse } from 'next/server'
-import { requireCronAuth } from '@/lib/auth/requireCron'
+import { runCronJob } from '@/lib/cron/runJob'
 import { processInsuranceFollowUps } from '@/lib/insurance/processInsuranceFollowUps'
 
 // GET /api/cron/insurance-followups — daily Vercel cron (see vercel.json).
@@ -10,18 +9,8 @@ export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
 export async function GET(request: Request) {
-    const auth = requireCronAuth(request)
-    if (!auth.authorized) return auth.response
-
-    const result = await processInsuranceFollowUps()
-
-    return NextResponse.json({
-        ok: true,
-        processed: result.processed,
-        privyrSent: result.privyrSent,
-        emailsSent: result.emailsSent,
-        held: result.held,
-        errors: result.errors,
-        ranAt: new Date().toISOString(),
+    return runCronJob(request, 'insurance-followups', async () => {
+        const { errors, ...summary } = await processInsuranceFollowUps()
+        return { summary, problems: errors }
     })
 }

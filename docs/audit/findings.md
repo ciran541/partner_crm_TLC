@@ -22,7 +22,9 @@ Started 2026-12-08, after commit `5a1ed92`. Audit first, fix later: nothing here
 
 ## Fix first (my recommendation)
 
-All 11 done 2026-12-08/09 (not committed yet). 746 tests pass, no type errors.
+All 11 done 2026-12-08/09, committed 2026-12-11 (`c5ed9e4`).
+
+**Second batch, 2026-12-14** (not committed yet; 777 tests pass, no type errors; 3 migrations to push: `20261223000000_cron_runs`, `20261224000000_payout_date_floor`, `20261225000000_single_session`): ✅ 6.3 · ✅ 2.6 · ✅ 3.3 · ✅ 1.6 · ✅ 2.7 · ✅ 6.7 (made a real control). Also stopped the daily GitHub → R2 database backup (owner's decision).
 
 1. ✅ **2.1** ABSD: married remission on the first home only (`absdForBuyers()`, 19 tests).
 2. ✅ **6.6** Google Calendar CSRF: random one-time `state` + httpOnly cookie tied to the user (`lib/google/oauthState.ts`, 7 tests); the callback also checks the save.
@@ -62,7 +64,8 @@ The Closed Won card and the closing form use `$${Math.round(n)}` ([cases/[id]/pa
 [cases/[id]/page.tsx:1154](../../app/premium/(app)/cases/[id]/page.tsx#L1154): `closedOn = existing.closed_at ?? todaySgt()`. An agent who submits on 2 Jan a deal the client accepted on 30 Dec gets it counted in January: Earnings month, Dashboard production, admin finance months, lock-in end estimate and the default follow-up all shift. It may be deliberate (stops back-dating to hit a month), but it isn't written down anywhere.
 **Decide:** keep it (and say so in CLAUDE.md), or allow a date within the last N days, e.g. the LO acceptance date, with the admin seeing it.
 
-### 1.6 Payout date has no lower bound · Polish · Low
+### 1.6 Payout date has no lower bound · Polish · Low · ✅ Fixed 2026-12-14
+**Done:** trigger `commission_payouts_date_floor` (every write path): not before the confirmed closing date, a reversal not before its payment; amber warning beyond 60 days on both payout screens.
 The API and the modal only stop future dates ([payouts/route.ts:40](../../app/api/admin/insurance/payouts/route.ts#L40)). A typo can record a payout dated before the case closed (or in 2002), which then sits in the wrong month of the statement and the finance charts.
 **Fix:** refuse a date before the case's closing date (in `record_commission_payouts()` and the reversal path); warn when it's more than ~60 days ago.
 
@@ -109,11 +112,12 @@ The stamp-duty calculator page does this correctly ([stamp-duty/page.tsx:38-51](
 `useRecommendations` re-fetches only when the case figures change. If the first load fails, the agent sees the error until they edit a figure or reload the page.
 **Fix:** expose `retry()` and a Retry button on the error.
 
-### 2.6 BSD shown with cents; IRAS rounds duty down to the dollar · Polish · Low
+### 2.6 BSD shown with cents; IRAS rounds duty down to the dollar · Polish · Low · ✅ Fixed 2026-12-14
+**Done:** `roundDutyDown()` / `absdAmount()` in `stampDuty.ts`, used by the Purchase and Decoupling engines, both calculator pages and the Knowledge calculator; tests added.
 `computeBsdBreakdown()` returns unrounded totals (e.g. $24,600.50 on an odd price) while the calculator rounds ABSD with `Math.round`. IRAS rounds stamp duty **down** to the whole dollar. Check how the cents show on the presentation.
 **Fix:** `Math.floor` the final BSD and ABSD in `stampDuty.ts`; update `financialCore.test.ts`.
 
-### 2.7 Refinancing "exclude current bank" compares exact text · Polish · Low
+### 2.7 Refinancing "exclude current bank" compares exact text · Polish · Low · ✅ Fixed 2026-12-14
 [rateRecommend.ts:132](../../lib/insurance/rateRecommend.ts#L132): `pkg.bank !== criteria.currentBank`. "DBS" vs "DBS Bank" (an imported case) would leave the client's own bank in the refinancing list.
 **Fix:** compare with `normalizeBankKey()`.
 
@@ -139,7 +143,7 @@ The stamp-duty calculator page does this correctly ([stamp-duty/page.tsx:38-51](
 [followup/route.ts:118-121](../../app/api/insurance/cases/[id]/followup/route.ts#L118-L121) passes the DB's agent-friendly message through but with status 500, so logs and Sentry count a normal business-rule refusal as a server failure.
 **Fix:** 400/403 for `42501` / `23514`; 500 only for real failures.
 
-### 3.3 Duplicate check pages through cases without a fixed order · Bug · Low
+### 3.3 Duplicate check pages through cases without a fixed order · Bug · Low · ✅ Fixed 2026-12-14
 [caseIntakeServer.ts:19-24](../../lib/insurance/caseIntakeServer.ts#L19-L24): `.range()` paging with no `.order()`. Postgres doesn't promise the same order between pages, so for an agent with more than 1,000 cases a page can repeat or skip rows, and an existing client can be imported again as a duplicate.
 **Fix:** add `.order('id')`.
 
@@ -199,14 +203,16 @@ A retry loop in the browser, a double-tap on a slow iPad, or a misbehaving accou
 [google/callback/route.ts](../../app/api/property/google/callback/route.ts) + [oauth.ts:38-44](../../lib/google/oauth.ts#L38-L44): the OAuth `state` is just `'property' | 'insurance'`, not a random value tied to the user's browser. An attacker can start the flow with **their own** Google account, take the returned `code`, and send a logged-in HUB agent a link to `/api/property/google/callback?code=<attacker's code>`. The callback stores the attacker's refresh token on the agent's profile, and from then on HUB writes that agent's follow-ups (client names, mobiles, case links) into the attacker's calendar. The callback also ignores the DB update's error and would mark the calendar "connected" with a null token if Google returned none.
 **Fix:** generate a random `state`, store it in a short-lived httpOnly cookie in `/google/auth`, and in the callback refuse unless it matches; encode the app ('insurance'/'property') inside it. Check the update result. Both start routes ([insurance](../../app/api/insurance/google/auth/route.ts), [property](../../app/api/property/google/auth/route.ts)) use the fixed state, so one fix in `oauth.ts` + the callback covers both.
 
-### 6.7 "One device at a time" is enforced only by the login page · Gap · Low
+### 6.7 "One device at a time" is enforced only by the login page · Gap · Low · ✅ Fixed 2026-12-14
+**Done (as a real control):** `lib/auth/singleSession.ts` in middleware + `getServerUser()`: newest sign-in wins whatever the path, older sessions are signed out (`/login?reason=elsewhere`). Admins exempt. Limit: a replaced browser's direct RLS access lasts until its access token expires (≤1h).
 `register-session` is called from [login/page.tsx:100-102](../../app/login/page.tsx#L100-L102). Signing in any other way (another tab's Supabase client, the password-reset link, `?add=1`) doesn't sign out the other devices, so seat-sharing is easy for anyone who knows. Fine as a convenience; not a licence control.
 **Fix (if it should be a real control):** record a `current_session_id` on the profile at login and have `getServerUser()` reject other sessions.
 
 ### 6.8 Docs drift confirmed: Premium does use Google Calendar · Cleanup · Low
 The OAuth callback serves `state=insurance` (→ `/premium/profile`) and the follow-up routes sync Premium follow-ups. Update CLAUDE.md's "Insurance app does not yet use calendar integration" (closes 1.10).
 
-### 6.3 Nobody is told when a daily job fails · Gap · Medium
+### 6.3 Nobody is told when a daily job fails · Gap · Medium · ✅ Fixed 2026-12-14
+**Done:** `cron_runs` + `runCronJob()` around all 8 jobs, Sentry on failure (and on a missing `CRON_SECRET`), "Background jobs" panel + red To do items on Admin Home. Held reminders (disabled agent) are reported as `heldCases`, not failures.
 The 8 crons ([vercel.json](../../vercel.json)) return their errors as JSON to Vercel and nothing else: no Sentry, no "last successful run" record. SORA has its own stale warning, but a broken client-reminder, Drive backup, news or Banks' Insights job can fail silently for weeks (client reminders only catch up 3 days, then are lost).
 **Fix:** a small `cron_runs` table (job, started, finished, ok, counts, errors), written by a wrapper around every cron; Sentry on `ok=false`; an Admin → System "Background jobs" card showing each job's last success, red after 2 missed days.
 

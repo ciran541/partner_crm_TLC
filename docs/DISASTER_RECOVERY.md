@@ -1,287 +1,322 @@
 # Disaster Recovery Guide
 
-> Use this guide if the Supabase project is lost, corrupted, or needs to be migrated to a new project.
-> The **primary backup** is a full daily database dump stored in Cloudflare R2
-> (see `docs/BACKUP_SETUP.md`), which also mirrors the documents bucket. There is
-> a separate daily Drive mirror of documents (`/api/cron/drive-sync`) for ops to
-> browse — that is a convenience copy, not the disaster-recovery source.
+> HUB's database backups are **Supabase Pro's own** (since 14 Dec 2026, when the
+> daily GitHub → Cloudflare R2 dump was stopped by the owner). This guide says
+> what that protects, what it doesn't, and what to do in each kind of incident.
+> Facts about Supabase checked against its docs on 18 Dec 2026:
+> <https://supabase.com/docs/guides/platform/backups>,
+> <https://supabase.com/docs/guides/platform/clone-project>.
 
 ---
 
-## What Is Backed Up
+## 0. Which situation are you in?
 
-| Data | Where | Recovery |
-|------|-------|----------|
-| **Entire database** (all tables, exact IDs/types) | Cloudflare R2 → `db/<year>/<month>/backup_*.tar.gz` (daily) | **Primary** — restore via `pg_restore`/`psql` (Part A below) |
-| Activity logs, reminders, knowledge, rates, commissions | included in the R2 dump | restored with the database |
-| Agent login accounts | `auth.sql` inside the R2 dump | optional — restore to skip re-registration |
-| Uploaded documents (PDFs) | Cloudflare R2 → `documents/` (daily copy of the Storage bucket) | Restore via `rclone`/`aws s3` (Part A) |
-| Database schema | also in `supabase/migrations/` | `supabase db push` |
-| Property cases + agent profiles (ops view) | Google Sheets | **Legacy fallback** — Part B below |
-| Documents (browsable copy) | Google Drive → `Property CRM` / `Insurance CRM` folders (daily, `/api/cron/drive-sync`) | Convenience only — not a restore path, see note below |
+| What happened | Go to | Data you lose |
+|---|---|---|
+| **A migration you just pushed damaged data** | **[Backup before every migration](#backup-before-every-migration)**: restore from the backup `db:push` took a minute before | Nothing, or minutes |
+| Some rows are wrong or deleted (a mistake, a bad bulk action, one table damaged) | **[A. Bring back some data](#a-bring-back-some-data-most-incidents)** | Nothing else; live data stays as it is |
+| The whole database is bad (a bad migration, widespread corruption) | **[B. Restore the whole database](#b-restore-the-whole-database)** | Everything since the backup you pick (up to 24h) |
+| Uploaded documents (PDFs) are deleted | **[C. Bring back documents](#c-bring-back-documents)** | Supabase backups do **not** hold files |
+| The Supabase project or account is gone | **[D. The project is gone](#d-the-project-or-account-is-gone)** | Supabase's backups go with the project |
 
-> The Google Sheet + Apps Script path (Part B) still works and is kept as a
-> fallback, but the R2 dump is the source of truth: it captures **everything**
-> (logs, reminders, exact UUIDs), not just 34 case fields.
+**Before you do anything, write down when the problem started** (check the
+Admin → Audit Log, Sentry, or ask who saw it first). You need a backup from
+*before* that moment, and **backups are kept for 7 days only**: a problem found
+on day 8 can't be undone from Supabase. Don't wait to start.
 
 ---
 
-## Part A — Restore from the R2 dump (primary)
+## 1. What is backed up
 
-Use this whenever the database is lost or you're moving to a new project.
+| Data | Where | Kept | Notes |
+|---|---|---|---|
+| **Whole database**: cases, payouts ledger, bank receipts, settings, rates, Knowledge, audit log, everything | Supabase Pro daily backup (Dashboard → Database → Backups) | **7 days** | One backup a day. Can be restored; can't be downloaded |
+| **Agent logins** (`auth.users`, hashed passwords) | Inside the same daily backup | 7 days | Nobody re-registers after a restore |
+| **Every `public` table, just before each migration push** | `backups/*.json.gz` on the computer that ran `npm run db:push` (or `npm run db:backup`) | Newest 10 | Data only, no logins, no files. Holds client data: never email, upload or commit it |
+| Database structure (tables, functions, RLS) | `supabase/migrations/` in this repo | Forever | Rebuilds an empty project: `npx supabase db push --remote` |
+| **Documents**: property case documents (`property-documents`) and Premium letters of offer (`insurance-documents`) | **Not in the Supabase backup.** Meant to be copied to Google Drive (daily `/api/cron/drive-sync`), but **on 18 Dec 2026 `drive_sync_log` was empty: the mirror has never copied a file** (`GOOGLE_DRIVE_BACKUP_ROOT_FOLDER_ID` not set up). Until it is, documents have no copy | Forever (the mirror never deletes) | `drive_sync_log` maps each Storage path to its Drive file id. Temporary LO-scan copies (`<user>/lo-read/`) aren't mirrored and aren't needed |
+| Bank research archive (`bank-research` bucket: old UOB FX editions) | **Nowhere else** | n/a | Losing it loses old editions' "Original PDF" links; summaries stay in the DB |
+| Banker rate messages (`rate-sources` bucket) | **Nowhere else** | n/a | The rates themselves and their history are in the DB |
+| Property cases + agent profiles (Basic & Starter) | Google Sheet (live sync via Apps Script) | Forever | Last-resort fallback only, 34 case fields, see [D](#d-the-project-or-account-is-gone) |
+| Old full database dumps | Cloudflare R2, `db/<year>/<month>/backup_*.tar.gz` | Until deleted | **Stopped 14 Dec 2026**: the newest is from that date or earlier |
 
-### A1. Create a new Supabase project
-Same as Step 1 below — note the new **Project Ref** and **database password**.
+### Known gaps (accepted)
 
-### A2. Download the latest backup
-From the Cloudflare R2 bucket, grab the newest `db/<year>/<month>/backup_*.tar.gz`, then:
+- **No copy outside Supabase.** If the project is deleted, Supabase deletes its
+  backups too ("we permanently remove all associated data, including any
+  backups"). Keep the Supabase account protected: 2FA on, as few owners as possible.
+- **7 days only.** Team plan keeps 14, Enterprise up to 30, or see PITR in [section 2](#2-optional-point-in-time-recovery-pitr).
+- **Files are not in the database backup** (see table above).
+
+---
+
+## 2. Optional: Point-in-Time Recovery (PITR)
+
+A paid Supabase add-on. It lets you restore to **any moment** (worst case you
+lose ~2 minutes) instead of the last daily backup (up to 24 hours lost).
+
+| Kept | Price (Dec 2026) |
+|---|---|
+| 7 days | ~$100 / month |
+| 14 days | ~$200 / month |
+| 28 days | ~$400 / month |
+
+Turning PITR on **replaces** the daily backups. Not enabled today; it's the
+owner's decision whether a day of agents' work is worth ~$100 a month.
+
+---
+
+## Backup before every migration
+
+Supabase keeps one backup a day, so a migration that damages data at 4pm would
+otherwise mean going back to last night. So migrations are always pushed with:
 
 ```bash
-tar -xzf backup_<timestamp>.tar.gz
-# yields: roles.sql  schema.sql  data.sql  auth.sql
+npm run db:push
 ```
 
-### A3. Restore into the new project
-Use the new project's **Session pooler** connection string (port 5432):
+It (1) lists the pending migrations and marks any containing `UPDATE … SET`,
+`DELETE FROM`, `TRUNCATE`, `DROP TABLE`, `DROP COLUMN` or a column type change
+(also inside trigger bodies, so it's a prompt to look, not a verdict);
+(2) backs up every row of every `public` table to `backups/<date>_<time>_before-push.json.gz`
+(~45s, through the Supabase Management API: no Docker, no password) and
+**refuses to push if the backup fails**; (3) runs `npx supabase db push --remote`,
+which asks you to confirm; (4) runs `npm run sync-schema`.
+
+**If the migration damaged data:**
 
 ```bash
+npm run db:restore -- latest                       # what's in the backup
+npm run db:restore -- latest cases                 # what would be loaded (changes nothing)
+npm run db:restore -- latest cases --yes           # loads it as hub_restore.cases__<time>
+```
+
+The old rows land **next to** the live table, never over it. The script prints
+SQL to see the old rows as columns, find rows that are gone, and find rows whose
+values changed. Copy back only what was damaged (watch HUB's triggers, see step 6
+of section A), then `npm run db:restore -- --clean --yes`.
+
+The backup also works any time: `npm run db:backup -- before-bulk-fix`.
+It has no logins and no files; for those see sections B–D.
+
+---
+
+## A. Bring back some data (most incidents)
+
+Restore a backup into a **separate, new project**, then copy only the damaged
+rows back into live HUB. Live HUB stays up and no one loses today's work.
+
+1. Supabase Dashboard → live project → **Database → Backups**.
+2. Pick the newest backup from **before** the problem started →
+   **Restore to a new project**. (Needs physical backups, which every project on
+   Postgres 15.8.1.079 or newer has. It's billed extra per month while it exists;
+   the price is shown before you confirm.)
+3. The new project has **its own address and keys**. **Do not** put them in
+   Vercel. It's only a place to read the old data from.
+4. Find the rows you need in the new project (Table Editor, or SQL Editor
+   for reading only).
+5. Copy them into the live project. Small amounts: by hand, or with the admin
+   edit screens so the change is logged. Larger amounts: export from the new
+   project and insert using the live project's database connection
+   (Dashboard → Connect → Session pooler, port 5432):
+   ```bash
+   OLD="postgresql://postgres.<new-ref>:<password>@aws-0-<region>.pooler.supabase.com:5432/postgres"
+   LIVE="postgresql://postgres.<live-ref>:<password>@aws-0-<region>.pooler.supabase.com:5432/postgres"
+   psql "$OLD"  -c "\copy (SELECT * FROM public.cases WHERE id IN ('…')) TO 'cases.csv' CSV HEADER"
+   psql "$LIVE" -c "\copy public.cases FROM 'cases.csv' CSV HEADER"
+   ```
+6. Watch out for HUB's protective triggers. They're there on purpose; **don't
+   disable them to make an insert work**:
+   - `commission_payouts` rows can never be edited or deleted. Payment totals on
+     `cases` are recomputed from that ledger and can't be written directly.
+   - Follow-up and stage history triggers will add new history rows for the
+     copied-back cases. That's expected.
+   - If a trigger rejects the copy, stop and work out why before going further.
+7. Check the result in HUB (see [After any restore](#after-any-restore)).
+8. **Delete the new project** when you're done (Settings → General → Delete), so it stops being billed.
+
+> ⚠️ A project restored from a backup starts running any `pg_cron` / `pg_net` jobs
+> straight away. HUB has none today (its schedules are Vercel crons, which
+> only call live HUB), so this is safe. Re-check it if that ever changes.
+
+---
+
+## B. Restore the whole database
+
+Use this only when the live database as a whole is beyond repair. It
+**replaces** the live database: everything since the chosen backup is lost.
+
+1. Decide which backup (newest one from **before** the problem) and count what
+   will be lost since then: new cases, follow-ups, payouts, bank receipts,
+   rate publishes, new agents, settings changes.
+2. Tell agents HUB will be down. The project is **inaccessible during the
+   restore**; how long depends on database size.
+3. Supabase Dashboard → **Database → Backups** → pick the backup → **Restore**
+   → confirm.
+4. When it's back, the address and keys are the same, so **Vercel needs no changes**.
+5. **Re-apply migrations made after that backup.** The migration history went
+   back in time with the database, so:
+   ```bash
+   npx supabase db push --remote --dry-run   # lists what's missing
+   npx supabase db push --remote
+   npm run sync-schema
+   ```
+   (Leave out the migration that caused the problem, if that's why you restored.)
+6. Supabase notes: passwords of **custom database roles** aren't in the backup
+   (HUB has none today), and replication slots must be dropped first (none today).
+7. Re-enter what was lost: see [After any restore](#after-any-restore).
+
+---
+
+## C. Bring back documents
+
+Supabase's database backups **don't contain files**, only the rows that point to
+them. A restore never brings back a deleted PDF.
+
+**`property-documents` / `insurance-documents`:** the Drive mirror has a copy
+of every file it has synced (it never deletes, so files removed from HUB are still there).
+
+1. Find the file's Storage path: `property_case_documents.file_url` (property)
+   or `cases.closed_won_data -> lo_documents[].path` (Premium letters of offer).
+2. Look it up in `drive_sync_log` (`storage_bucket`, `storage_path`) →
+   `drive_file_id`. Or browse Drive: root folder (`GOOGLE_DRIVE_BACKUP_ROOT_FOLDER_ID`)
+   → `Property CRM` / `Insurance CRM` → `<client name> - <case id start>`.
+3. Download it from Drive and upload it to the **same bucket and same path** in
+   Supabase Storage (Dashboard → Storage), so the existing row finds it again.
+4. Many files: use a small script that reads `drive_sync_log`, downloads each
+   `drive_file_id` with the service account and uploads it to its `storage_path`.
+   Not written yet; write it when needed.
+
+Files uploaded **after the last daily Drive run** (and before the loss) have no
+copy anywhere.
+
+**`bank-research`, `rate-sources`:** no copy. Lost files stay lost. HUB keeps
+working: summaries and rates are in the database.
+
+---
+
+## D. The project or account is gone
+
+Supabase deletes a project's backups with the project, so none of sections A–B
+apply. What's left: this repo, the old R2 dumps (14 Dec 2026 or earlier), the
+Drive document mirror, and the property Google Sheet. **Everything after the
+newest R2 dump is lost**, except Basic & Starter cases still in the Sheet.
+
+First, ask Supabase support straight away whether anything can be recovered.
+Then:
+
+### D1. New project
+1. supabase.com → **New Project**, same region as Vercel (and Upstash).
+   Save the database password.
+2. Link the repo and deploy the Knowledge search function:
+   ```bash
+   npx supabase link --project-ref <new-ref>
+   npx supabase functions deploy embed
+   ```
+
+### D2. Data
+**From the newest R2 dump** (Cloudflare → R2 → the backup bucket → newest
+`db/<year>/<month>/backup_*.tar.gz`). The dump carries its own structure, so
+restore it into the **empty** project first:
+```bash
+tar -xzf backup_<timestamp>.tar.gz          # roles.sql schema.sql data.sql auth.sql
 DB="postgresql://postgres.<new-ref>:<password>@aws-0-<region>.pooler.supabase.com:5432/postgres"
-
-psql "$DB" -f roles.sql       # (skip errors for roles that already exist)
-psql "$DB" -f schema.sql      # tables, types, functions, RLS
-psql "$DB" -f data.sql        # all row data — same IDs as before
+psql "$DB" -f roles.sql      # errors for roles that already exist are fine
+psql "$DB" -f schema.sql     # tables, functions, RLS as of the dump date
+psql "$DB" -f data.sql       # all rows, same ids
+psql "$DB" -f auth.sql       # agent logins with their original ids
 ```
-
-That brings back **all application data** — cases, commissions, activity logs,
-reminders, knowledge, rates — with original IDs and foreign keys intact.
-
-### A4. (Optional) Restore agent logins to skip re-registration
+Then bring the structure up to date with the migrations written after the dump.
+Mark the ones already in the dump as applied (every migration up to the dump's
+date), then push the rest:
 ```bash
-psql "$DB" -f auth.sql        # restores auth.users with original UUIDs
+npx supabase migration list --linked                         # what the CLI thinks is applied
+npx supabase migration repair --status applied <version> …   # each migration up to the dump date
+npx supabase db push --remote --dry-run                      # should list only the newer ones
+npx supabase db push --remote
 ```
-If this restores cleanly, agents keep their accounts and you can **skip Steps 5–6**.
-If it errors (auth schema conflicts), don't fight it — fall back to the
-re-registration + UUID re-map in **Steps 5–6** below, which always works.
+This route hasn't been rehearsed. Try it on a throwaway project first if time allows.
 
-### A5. Finish
-- Update env vars + redeploy → **Step 3** below.
-- Restore document PDFs from R2 → **Step 7** below.
-- Verify → **Step 8** below.
+**If there's no usable dump:** build the structure from migrations
+(`npx supabase db push --remote`). Basic & Starter cases and agent profiles can
+then come back from the Google Sheet: Sheet → Extensions → Apps Script → run
+`restoreToApp` (calls `/api/admin/property/restore-from-sheets`); agents
+re-register with the same email; then run `restoreAgents`
+(`/api/admin/property/restore-agents`), again after late sign-ups. Premium data
+has no fallback.
 
-> ⚠️ **A backup you haven't restored isn't a backup.** Do one test restore into a
-> throwaway Supabase project after setup, and re-test after any major schema change.
+### D3. Settings that aren't in any backup
+- **Vercel** env vars → new values for `NEXT_PUBLIC_SUPABASE_URL`,
+  `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`; also update
+  `.env.local`. **Redeploy.**
+- **Supabase Auth settings**: Site URL `https://hub.theloanconnection.com.sg`,
+  redirect URLs (`/auth/callback`), email templates, custom SMTP if used.
+- **Storage**: the buckets come from migrations; check file-size limits match.
+- **Edge Function secrets**, if any were set.
 
----
-
-## Part B — Restore from Google Sheets (legacy fallback)
-
-Steps 1–8 below are the original Google Sheets / Apps Script procedure. Use it
-only if the R2 dump is unavailable. It recovers the 34 case fields + agent
-profiles, but **not** activity logs or reminders.
-
----
-
-## Prerequisites
-
-Before starting, confirm you have access to:
-
-- [ ] Google account that owns the Apps Script Web App and the backup Google Sheet
-- [ ] The `APPS_SCRIPT_SECRET` value (stored in Vercel environment variables or `.env.local`)
-- [ ] The Apps Script Web App URL (`GOOGLE_APPS_SCRIPT_URL`)
-- [ ] This repository (cloned locally, with Supabase CLI installed)
-- [ ] Vercel account (to update environment variables after creating new Supabase project)
+### D4. Documents
+Copy `property-documents` / `insurance-documents` back from the Drive mirror
+([section C](#c-bring-back-documents), the script route). Old R2 dumps also hold
+`documents/` (property only, up to 14 Dec 2026):
+`rclone copy R2:<bucket>/documents NEWSUPA:property-documents`.
 
 ---
 
-## Step 1 — Create New Supabase Project
+## After any restore
 
-1. Go to [supabase.com](https://supabase.com) → **New Project**
-2. Choose a region close to your users
-3. Save the **database password** somewhere safe
-4. Wait for the project to finish provisioning (~2 minutes)
-5. Copy the new **Project Reference ID** from Settings → General
+**Check:**
+- [ ] Admin login works; Admin Home shows no red background jobs
+- [ ] An agent login works and sees only their own cases (Premium and Basic)
+- [ ] A case opens with its workflow, follow-up and documents
+- [ ] Rates page loads with today's SORA (if not, Admin → Rates → Refresh SORA)
+- [ ] Earnings and Payouts totals look right
+- [ ] Upload a test document, then delete it
 
----
-
-## Step 2 — Restore the Database Schema
-
-The entire schema is tracked as migration files in `supabase/migrations/`. One command recreates all tables, enums, and foreign keys on the new project.
-
-```bash
-# Link your local repo to the new Supabase project
-npx supabase link --project-ref <new-project-ref>
-
-# Apply all migrations — recreates the full DB structure
-npx supabase db push
-```
-
-That's it. All tables, columns, enums, and foreign keys are created automatically in the correct order.
-
-> **No Docker required.** `supabase db push` connects directly via the connection pooler — no local Supabase stack needed.
+**Re-enter anything done after the backup point:**
+- [ ] **Payouts and bank receipts.** The money really moved, so re-record each one from the bank statement (Admin → Payouts)
+- [ ] Rate publishes (Admin → Rates → re-publish the banks changed since)
+- [ ] Company settings changes (Admin → Settings)
+- [ ] Agents invited or signed up since: they no longer exist, so invite again
+- [ ] Agents who changed their password since are back on the old one
+- [ ] Tell agents which day their work was restored to, so they re-enter their own cases and follow-ups
 
 ---
 
-## Step 3 — Update Environment Variables
+## Test it
 
-Update these values everywhere they are used:
+**A backup you've never restored isn't a backup.** Once a quarter, and after a
+big schema change: do [A](#a-bring-back-some-data-most-incidents) steps 1–4
+into a new project, open a few cases, then delete the project. Write the date here:
 
-### In Vercel (production)
-Go to Vercel → Your Project → Settings → Environment Variables and update:
-
-```
-NEXT_PUBLIC_SUPABASE_URL        ← new project URL (Settings → API)
-NEXT_PUBLIC_SUPABASE_ANON_KEY   ← new anon key (Settings → API)
-SUPABASE_SERVICE_ROLE_KEY       ← new service role key (Settings → API → service_role)
-```
-
-Keep these unchanged (they belong to Google, not Supabase):
-```
-GOOGLE_APPS_SCRIPT_URL          ← unchanged
-APPS_SCRIPT_SECRET              ← unchanged
-```
-
-### In `.env.local` (local development)
-Update the same three Supabase keys in your local `.env.local` file.
-
-After updating Vercel, **redeploy** the app so the new keys take effect.
+| Date | Who | Result |
+|---|---|---|
+| | | |
 
 ---
 
-## Step 4 — Restore All Cases from Google Sheets
+## Making DB changes
 
-1. Open the backup Google Sheet
-2. Click **Extensions → Apps Script**
-3. Open the `Code.gs` file
-4. Confirm `APP_URL` in the `restoreToApp()` function points to your current production domain:
-   ```js
-   var APP_URL = 'https://your-app.vercel.app/api/admin/property/restore-from-sheets';
-   ```
-5. Select `restoreToApp` in the function dropdown → click **Run**
-6. Check the **Execution log** — you should see batch results like:
-   ```
-   Batch 1: {"inserted":50,"updated":0,"errors":0,"total":50}
-   Batch 2: {"inserted":32,"updated":0,"errors":0,"total":32}
-   Restore complete. Total cases: 82
-   ```
-
-> If you see `Unauthorized` errors, verify `SECRET` in Code.gs matches `APPS_SCRIPT_SECRET` in Vercel.
-
----
-
-## Step 5 — Re-register Agents
-
-Agents must sign up again using the **same email addresses** they used before. This is how the system re-links their cases to them automatically.
-
-1. Send agents a link to the app registration page
-2. Ask each agent to sign up using their original email address
-3. Wait until all (or most) agents have re-registered before running Step 6
-
-> You can run Step 6 multiple times — agents who haven't re-registered yet are skipped safely and marked `not_registered`. Run again after they sign up.
-
----
-
-## Step 6 — Auto Re-map Agent UUIDs
-
-When a new Supabase project is created, every agent gets a new UUID. Cases in the restored database still reference the old UUIDs. This step re-links everything automatically using email as the matching key.
-
-1. Open Apps Script editor (same sheet as Step 4)
-2. Confirm `APP_URL` in `restoreAgents()` points to your production domain:
-   ```js
-   var APP_URL = 'https://your-app.vercel.app/api/admin/property/restore-agents';
-   ```
-3. Select `restoreAgents` in the function dropdown → click **Run**
-4. Check the **Execution log**:
-   ```
-   === Agent Restore Summary ===
-   Remapped:        12
-   Already matched: 0
-   Not registered:  2   (run again after they sign up)
-   Errors:          0
-   ```
-
-Repeat this step after any remaining agents re-register.
-
----
-
-## Step 7 — Restore Documents (from R2)
-
-The PDFs are backed up daily to Cloudflare R2 under `documents/`. Restore them by
-copying that folder back into the **new** project's Supabase Storage bucket
-(`property-documents`). Because `data.sql` already restored the
-`property_case_documents` rows (with the same file paths), the documents re-link
-automatically — no manual per-case re-upload.
+Schema changes go only through migration files, never the SQL Editor, so
+`supabase/migrations/` can always rebuild the project (section D1):
 
 ```bash
-# Configure rclone remotes for R2 (source) and the NEW Supabase Storage (dest),
-# then copy the whole documents folder back:
-rclone copy R2:<bucket>/documents NEWSUPA:property-documents --fast-list -v
-```
-
-> The remote configs are the same S3 settings as the backup (see
-> `docs/BACKUP_SETUP.md`); `NEWSUPA` uses the **new** project's Storage S3 keys.
-
----
-
-## Step 8 — Verify the Restore
-
-Run through this checklist to confirm everything is working:
-
-- [ ] Log in as admin — can see all cases in the case list
-- [ ] Open a specific case — all fields are populated correctly
-- [ ] Each case is assigned to the correct agent (check Agent Name)
-- [ ] Log in as an agent — can see only their own cases
-- [ ] Create a new case — it appears in Google Sheets within seconds
-- [ ] Upload a document — it is stored in Supabase Storage (and copied to R2, and to Drive, on the next daily backup runs)
-- [ ] Agent profile data (full name, mobile, CEA number) is correct
-
----
-
-## Estimated Recovery Time
-
-| Step | Time |
-|------|------|
-| New Supabase project | ~5 minutes |
-| Schema restore (`supabase db push`) | ~1 minute |
-| Env vars + redeploy | ~5 minutes |
-| Case restore (100 cases) | ~1 minute |
-| Agent re-registration | depends on agents |
-| Agent UUID re-map | ~1 minute |
-| Document re-upload | varies |
-| **Total (excluding agents)** | **~13 minutes** |
-
----
-
-## Making DB Changes Going Forward
-
-**Always use migrations — never change the DB directly in Supabase SQL Editor.**
-
-```bash
-# 1. Create a new migration file
 npx supabase migration new describe_your_change
-
-# 2. Write your SQL in the generated file
-#    supabase/migrations/<timestamp>_describe_your_change.sql
-
-# 3. Push it to the live DB
-npx supabase db push
-
-# 4. Commit the migration file to git
-git add supabase/migrations/
-git commit -m "add migration: describe your change"
+# write SQL in supabase/migrations/<timestamp>_describe_your_change.sql
+npm run db:push      # backup first, then push, then sync-schema
 ```
 
-This keeps the `supabase/migrations/` folder and the live DB permanently in sync. Any future DB restore is just `supabase link` + `supabase db push`.
-
-> If you ever make a change directly in SQL Editor by mistake, run `npm run sync-schema` to capture the current state, then manually create a migration file from the diff so the repo stays accurate.
+Never push with a bare `npx supabase db push --remote`: `db:push` is what
+takes the backup (see [Backup before every migration](#backup-before-every-migration)).
 
 ---
 
-## Contacts / Ownership
+## Where things are
 
 | Resource | Location |
-|----------|----------|
-| Backup Google Sheet | Check `GOOGLE_APPS_SCRIPT_URL` env var for the script, then open the parent spreadsheet |
-| Drive document mirror (ops browsing, not DR) | Folder ID in `GOOGLE_DRIVE_BACKUP_ROOT_FOLDER_ID` → `Property CRM` / `Insurance CRM` subfolders |
-| Apps Script | Google Sheet → Extensions → Apps Script |
-| Migration files | `supabase/migrations/` |
-| Restore endpoints | `app/api/admin/property/restore-from-sheets/route.ts`, `app/api/admin/property/restore-agents/route.ts` |
+|---|---|
+| Supabase backups | Supabase Dashboard → live project → Database → Backups |
+| Drive document mirror | Folder id in `GOOGLE_DRIVE_BACKUP_ROOT_FOLDER_ID` → `Property CRM` / `Insurance CRM` |
+| Old R2 dumps (≤ 14 Dec 2026) | Cloudflare → R2 → backup bucket, `db/` and `documents/`. Setup notes: `docs/BACKUP_SETUP.md` |
+| Property Google Sheet + Apps Script | Parent spreadsheet of `GOOGLE_APPS_SCRIPT_URL` → Extensions → Apps Script |
+| Migrations | `supabase/migrations/` |
+| Sheet restore endpoints | `app/api/admin/property/restore-from-sheets/route.ts`, `app/api/admin/property/restore-agents/route.ts` |

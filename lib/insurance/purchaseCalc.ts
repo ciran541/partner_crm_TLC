@@ -21,7 +21,7 @@ import {
     STRESS_TEST_RATE,
     DEFAULT_REFERENCE_RATE,
 } from '@/lib/insurance/loanCalc'
-import { calculateBSD, absdRate, absdForBuyers, type Residency } from '@/lib/insurance/stampDuty'
+import { calculateBSD, absdRate, absdAmount, absdForBuyers, type Residency } from '@/lib/insurance/stampDuty'
 import type { PurchaseWorkflow } from '@/lib/types/workflow'
 
 // ─── Property types ───────────────────────────────────────────────────────────
@@ -220,7 +220,7 @@ export function calculateABSD(args: {
     // Joint-buyer rules (highest rate; married-couple remission on the FIRST
     // home only) live in stampDuty.ts, shared with the calculator pages.
     const { rate, residency, remission } = absdForBuyers({ residencies: args.residencies, married: args.married, propertyCount })
-    return { amount: args.price * rate, ratePct: rate * 100, residency, remission }
+    return { amount: absdAmount(args.price, rate), ratePct: rate * 100, residency, remission }
 }
 
 export function legalFee(type?: PurchasePropertyType | null): number {
@@ -548,7 +548,7 @@ export function maxPurchaseFromLoan(args: {
     const cashCpf = Math.max(0, price - loan - minCash)
     const bsd = calculateBSD(price)
     const rate = absdRate(residency, propertyCount)
-    const absd = price * rate
+    const absd = absdAmount(price, rate)
     const legal = legalFee(propertyType)
     const valuation = valuationFee(propertyType, price)
     const fees = bsd + absd + legal + valuation

@@ -5,7 +5,7 @@ import { CalculatorDraftScope, CalculatorResetButton, useCalcDraft } from '@/lib
 import Link from 'next/link'
 import { ArrowLeft, Receipt, Minus, Plus } from 'lucide-react'
 import { formatMoneyInput } from '@/lib/utils/formatCurrency'
-import { computeBsdBreakdown, absdForBuyers, type Residency } from '@/lib/insurance/stampDuty'
+import { computeBsdBreakdown, absdAmount, absdForBuyers, type Residency } from '@/lib/insurance/stampDuty'
 import PropertyPremiumGate from '@/components/property/PropertyPremiumGate'
 
 // Premium-tier feature — property-branded port of
@@ -38,7 +38,7 @@ function computeABSD(
         married: purchaseType === 'jointMarried',
         propertyCount: countFor(existingCount),
     })
-    return { rate, amount: Math.round(value * rate) }
+    return { rate, amount: absdAmount(value, rate) }
 }
 
 // ── Helpers ────────────────────────────────────────────────────────────────────

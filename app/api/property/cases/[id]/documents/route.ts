@@ -66,8 +66,7 @@ export async function POST(
         return NextResponse.json({ error: 'Failed to save document' }, { status: 500 })
     }
 
-    // PDFs live in Supabase Storage (bucket: property-documents) and are backed
-    // up to Cloudflare R2 by the daily db-backup workflow. The old Google Drive
-    // mirror has been retired.
+    // PDFs live in Supabase Storage (bucket: property-documents); the daily
+    // drive-sync job copies them to the ops Drive folder.
     return NextResponse.json({ data: doc }, { status: 201 })
 }

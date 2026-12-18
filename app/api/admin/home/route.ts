@@ -5,6 +5,7 @@ import { todaySgt } from '@/lib/insurance/promotions'
 import { addDays } from '@/lib/insurance/followUps'
 import { isSoraStale } from '@/lib/insurance/rateSchedule'
 import { loadOrgSettings, orgIdOfUser } from '@/lib/settings/server'
+import { jobHealth, type CronStatusRow } from '@/lib/cron/jobs'
 
 export const dynamic = 'force-dynamic'
 
@@ -19,7 +20,7 @@ export async function GET() {
     const today = todaySgt()
     const head = { count: 'exact' as const, head: true }
 
-    const [settings, queue, overview, health, reports, drafts, gaps, invites, promos, sora, promoDrafts, officialPages, officialDrafts] = await Promise.all([
+    const [settings, queue, overview, health, reports, drafts, gaps, invites, promos, sora, promoDrafts, officialPages, officialDrafts, jobs] = await Promise.all([
         orgIdOfUser(auth.userId).then(org => loadOrgSettings(org)).then(r => r.settings),
         db.rpc('finance_queue'),
         db.rpc('finance_overview'),
@@ -33,8 +34,9 @@ export async function GET() {
         db.from('bank_promotions').select('id', head).eq('status', 'draft'),
         db.from('official_pages').select('id', head).in('status', ['changed', 'failed', 'blocked']),
         db.from('knowledge_articles').select('id', head).eq('status', 'draft').not('official_page_id', 'is', null),
+        db.rpc('cron_job_status'),
     ])
-    for (const r of [queue, overview, health, reports, drafts, gaps, invites, promos, sora, promoDrafts, officialPages, officialDrafts]) {
+    for (const r of [queue, overview, health, reports, drafts, gaps, invites, promos, sora, promoDrafts, officialPages, officialDrafts, jobs]) {
         if (r.error) console.error('[admin/home]', r.error)
     }
     const count = (r: { error: unknown; count: number | null }) => (r.error ? null : r.count ?? 0)
@@ -43,6 +45,7 @@ export async function GET() {
         queue: queue.error ? null : queue.data,
         overview: overview.error ? null : overview.data,
         health: health.error ? null : health.data,
+        jobs: jobs.error ? null : jobHealth((jobs.data ?? []) as CronStatusRow[]),
         todo: {
             reports: count(reports), packageDrafts: count(drafts), promoDrafts: count(promoDrafts), gaps: count(gaps), invites: count(invites),
             officialPages: count(officialPages), officialDrafts: count(officialDrafts),

@@ -127,6 +127,15 @@ describe('Step 4: rank on server, filter pills on client = old behaviour', () =>
         }
     })
 
+    it('excludes the current bank however its name is written (audit 2.7)', () => {
+        const base = { outstandingLoan: 500000, remainingTenureYears: 25, currentRatePct: 3, propType: 'hdb' as const }
+        const banksIn = (currentBank: string) => new Set(recommendPackages(pkgs, SORA, { ...base, currentBank }).map(r => r.pkg.bank))
+        expect(new Set(recommendPackages(pkgs, SORA, base).map(r => r.pkg.bank)).has('DBS')).toBe(true)
+        for (const name of ['DBS', 'DBS Bank', 'dbs bank ltd', 'POSB']) expect(banksIn(name).has('DBS'), name).toBe(false)
+        expect(banksIn('SCB').has('Standard Chartered')).toBe(false)
+        expect(banksIn('SCB').has('DBS')).toBe(true)
+    })
+
     it('survives the JSON round trip the API adds', () => {
         const list = recommendPackages(pkgs, SORA, { outstandingLoan: 500000, remainingTenureYears: 25, currentRatePct: 3, propType: 'hdb' })
         expect(JSON.parse(JSON.stringify(list))).toEqual(list)

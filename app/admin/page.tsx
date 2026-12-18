@@ -4,16 +4,18 @@ import Link from 'next/link'
 import { AlertTriangle, ArrowRight, CheckCircle2, LayoutDashboard, TrendingDown, TrendingUp } from 'lucide-react'
 import Skeleton from '@/components/shared/Skeleton'
 import { compact } from '@/components/insurance/shared/MonthPicker'
-import { Empty, ErrorBox, PageTitle, Panel, Pill, Tile, day, money, useGet } from '@/components/admin/ui'
+import { Empty, ErrorBox, PageTitle, Panel, Pill, Tile, day, money, useGet, when } from '@/components/admin/ui'
 import { agentOutstanding, bankOutstanding, compare, groupByAgent, splitQueue, type FinanceOverview, type QueueRow } from '@/lib/insurance/financeStats'
 import { daysBetween } from '@/lib/insurance/followUps'
 import type { HealthRow } from '@/components/admin/types'
+import { needsAttention, type JobHealth } from '@/lib/cron/jobs'
 
 interface HomeData {
     today: string
     queue: QueueRow[] | null
     overview: FinanceOverview | null
     health: HealthRow[] | null
+    jobs: JobHealth[] | null
     todo: {
         reports: number | null; packageDrafts: number | null; promoDrafts: number | null; gaps: number | null; invites: number | null
         officialPages: number | null; officialDrafts: number | null
@@ -37,6 +39,7 @@ export default function AdminHomePage() {
                         <AgentsPanel rows={data.health} today={data.today} />
                     </div>
                     <MonthPanel d={data.overview} today={data.today} />
+                    <JobsPanel jobs={data.jobs} />
                 </>
             )}
         </div>
@@ -75,6 +78,10 @@ function TodoPanel({ data }: { data: HomeData }) {
     const add = (n: number | null, label: string, href: string, tone: 'amber' | 'blue' = 'amber') => {
         if (n === null) items.push({ label: `${label}: couldn’t check`, href, tone: 'red', value: '!' })
         else if (n > 0) items.push({ label, href, tone, value: String(n) })
+    }
+    if (!data.jobs) add(null, 'Background jobs', '#background-jobs')
+    else for (const j of needsAttention(data.jobs)) {
+        items.push({ label: `${j.label}: ${j.state === 'failed' ? 'last run failed' : 'not running'}`, href: '#background-jobs', tone: 'red', value: '!' })
     }
     if (!t.sora) add(null, 'SORA', '/admin/insurance/rates')
     else if (t.sora.stale) items.push({ label: t.sora.date ? `SORA is out of date (last ${day(t.sora.date)})` : 'No SORA on record', href: '/admin/insurance/rates', tone: 'red', value: '!' })
@@ -146,5 +153,43 @@ function MonthPanel({ d, today }: { d: FinanceOverview | null; today: string }) 
                     sub={<span className="inline-flex items-center gap-1">{c.growthPct != null && (c.growthPct >= 0 ? <TrendingUp size={12} /> : <TrendingDown size={12} />)} {c.label}</span>} />
             </div>
         </Panel>
+    )
+}
+
+const JOB_PILL: Record<JobHealth['state'], { tone: 'green' | 'red' | 'grey'; text: string }> = {
+    ok: { tone: 'green', text: 'Working' },
+    failed: { tone: 'red', text: 'Last run failed' },
+    missed: { tone: 'red', text: 'Not running' },
+    never: { tone: 'grey', text: 'No run yet' },
+}
+
+/** The daily jobs (audit 6.3): each one's last success, red when it failed or stopped running. */
+function JobsPanel({ jobs }: { jobs: JobHealth[] | null }) {
+    return (
+        <div id="background-jobs" className="scroll-mt-4">
+            <Panel title="Background jobs" subtitle="The daily jobs: reminders, SORA, news, backups. Red means it needs looking at today.">
+                {!jobs ? <Unchecked /> : (
+                    <ul className="divide-y divide-slate-100 -my-2">
+                        {jobs.map(j => (
+                            <li key={j.key} className="min-h-12 py-2 flex items-start justify-between gap-3 text-sm">
+                                <span className="font-semibold text-slate-800">
+                                    {j.label}
+                                    <span className="block text-xs font-normal text-slate-500">
+                                        {j.lastSuccessAt ? `Last worked ${when(j.lastSuccessAt)}` : j.lastRunAt ? 'Has not worked yet' : 'Starts recording at its next run'}
+                                    </span>
+                                    {j.state === 'failed' && j.problems.slice(0, 3).map(p => (
+                                        <span key={p} className="block text-xs font-normal text-red-600 break-words">{p}</span>
+                                    ))}
+                                    {j.state === 'failed' && j.problems.length > 3 && (
+                                        <span className="block text-xs font-normal text-red-600">and {j.problems.length - 3} more</span>
+                                    )}
+                                </span>
+                                <Pill tone={JOB_PILL[j.state].tone}>{JOB_PILL[j.state].text}</Pill>
+                            </li>
+                        ))}
+                    </ul>
+                )}
+            </Panel>
+        </div>
     )
 }

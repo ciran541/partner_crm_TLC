@@ -32,6 +32,8 @@ export interface InsuranceFollowUpResult {
     emailsSent: number
     /** Not sent: the case owner's account is disabled (agent left). Audit 6.4. */
     held: number
+    /** Ids of the held cases. Not errors: nothing failed, so the job still counts as working. */
+    heldCases: string[]
     errors: string[]
 }
 
@@ -40,7 +42,7 @@ interface Agent { name: string; mobile: string | null; email: string | null; org
 export async function processInsuranceFollowUps(): Promise<InsuranceFollowUpResult> {
     const admin = createAdminClient()
     const today = todaySgt()
-    const result: InsuranceFollowUpResult = { processed: 0, privyrSent: 0, emailsSent: 0, held: 0, errors: [] }
+    const result: InsuranceFollowUpResult = { processed: 0, privyrSent: 0, emailsSent: 0, held: 0, heldCases: [], errors: [] }
 
     const { data: cases, error } = await admin
         .from('cases')
@@ -96,7 +98,7 @@ export async function processInsuranceFollowUps(): Promise<InsuranceFollowUpResu
         }
         if (owner.disabled) {
             result.held++
-            result.errors.push(`Held (case ${c.id}): the agent's account is disabled. Reassign the case to send it.`)
+            result.heldCases.push(c.id)
             continue
         }
         result.processed++

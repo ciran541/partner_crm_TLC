@@ -1,6 +1,5 @@
-import { NextResponse } from 'next/server'
 import { runDriveSync } from '@/lib/google/driveSyncRun'
-import { requireCronAuth } from '@/lib/auth/requireCron'
+import { runCronJob } from '@/lib/cron/runJob'
 
 // GET /api/cron/drive-sync — daily Vercel cron. Mirrors both apps' Storage
 // document buckets into a shared Google Drive folder (Property CRM /
@@ -10,14 +9,9 @@ export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
 export async function GET(request: Request) {
-    const auth = requireCronAuth(request)
-    if (!auth.authorized) return auth.response
-
-    try {
+    return runCronJob(request, 'drive-sync', async () => {
         const result = await runDriveSync()
-        return NextResponse.json({ success: true, ...result })
-    } catch (err) {
-        console.error('[drive-sync] run failed', err)
-        return NextResponse.json({ error: 'Drive sync failed' }, { status: 502 })
-    }
+        const failed = result.property.failed + result.insurance.failed
+        return { summary: result, problems: failed ? [`${failed} document${failed === 1 ? '' : 's'} couldn't be copied to Drive (retried tomorrow).`] : [] }
+    })
 }

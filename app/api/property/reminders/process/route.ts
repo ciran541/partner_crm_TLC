@@ -1,6 +1,5 @@
-import { NextResponse } from 'next/server'
 import { processReminders } from '@/lib/property/processReminders'
-import { requireCronAuth } from '@/lib/auth/requireCron'
+import { runCronJob } from '@/lib/cron/runJob'
 
 // Called daily by Vercel Cron (see vercel.json).
 // Also callable manually: GET /api/property/reminders/process
@@ -12,18 +11,8 @@ import { requireCronAuth } from '@/lib/auth/requireCron'
 // sends real email to clients. requireCronAuth fails CLOSED in production
 // instead, matching every /api/cron/* route.
 export async function GET(request: Request) {
-    const cron = requireCronAuth(request)
-    if (!cron.authorized) return cron.response
-
-    const result = await processReminders()
-
-    return NextResponse.json({
-        ok: true,
-        processed: result.processed,
-        caseStatusUpdated: result.caseStatusUpdated,
-        emailsSent: result.emailsSent,
-        privyrSent: result.privyrSent,
-        errors: result.errors,
-        ranAt: new Date().toISOString(),
+    return runCronJob(request, 'property-reminders', async () => {
+        const { errors, ...summary } = await processReminders()
+        return { summary, problems: errors }
     })
 }

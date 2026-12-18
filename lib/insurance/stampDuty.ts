@@ -37,7 +37,20 @@ export interface BsdTierRow {
     amount: number
 }
 
-/** BSD with the per-tier breakdown (for calculator display). */
+/**
+ * IRAS rounds stamp duty DOWN to the whole dollar (audit 2.6). The tiny epsilon
+ * absorbs floating-point noise (e.g. 29,999.9999999 must stay 30,000).
+ */
+export function roundDutyDown(amount: number): number {
+    return amount > 0 ? Math.floor(amount + 1e-6) : 0
+}
+
+/** ABSD in dollars for a price and rate, rounded down like IRAS does. */
+export function absdAmount(price: number, rate: number): number {
+    return price > 0 ? roundDutyDown(price * rate) : 0
+}
+
+/** BSD with the per-tier breakdown (for calculator display). The total is rounded down to the dollar; tier rows are not. */
 export function computeBsdBreakdown(price: number): { total: number; tiers: BsdTierRow[] } {
     const tiers: BsdTierRow[] = []
     let total = 0
@@ -49,7 +62,7 @@ export function computeBsdBreakdown(price: number): { total: number; tiers: BsdT
         total += amount
         tiers.push({ label: t.label, rate: t.rate, taxable, amount })
     }
-    return { total, tiers }
+    return { total: roundDutyDown(total), tiers }
 }
 
 /** Buyer's Stamp Duty (BSD) — total only. */

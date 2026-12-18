@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { daysFromTodaySgt, todaySgt } from '@/lib/shared/dates'
+import { daysFromTodaySgt, oldPaymentDateWarning, todaySgt } from '@/lib/shared/dates'
 import { todaySgt as fromPromotions } from '@/lib/insurance/promotions'
 
 // Audit X.2: "today" is the Singapore calendar day, not UTC.
@@ -25,5 +25,19 @@ describe('daysFromTodaySgt', () => {
         const at = new Date('2026-12-08T17:00:00Z')   // 01:00 on 9 Dec in Singapore
         expect(daysFromTodaySgt(-7, at)).toBe('2026-12-02')
         expect(daysFromTodaySgt(0, at)).toBe('2026-12-09')
+    })
+})
+
+// Audit 1.6: an old payment date is allowed, but flagged.
+describe('oldPaymentDateWarning', () => {
+    const now = new Date('2026-12-14T04:00:00Z') // 14 Dec SGT
+    it('is quiet up to 60 days back', () => {
+        expect(oldPaymentDateWarning('2026-12-14', now)).toBeNull()
+        expect(oldPaymentDateWarning('2026-10-15', now)).toBeNull()
+        expect(oldPaymentDateWarning('', now)).toBeNull()
+    })
+    it('warns beyond 60 days', () => {
+        expect(oldPaymentDateWarning('2026-10-14', now)).toMatch(/more than 60 days/)
+        expect(oldPaymentDateWarning('2002-01-01', now)).not.toBeNull()
     })
 })

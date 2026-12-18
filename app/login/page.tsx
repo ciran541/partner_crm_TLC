@@ -22,12 +22,14 @@ import { homeRoute, isAdmin } from '@/lib/permissions'
  *
  * Query params:
  *   ?reason=suspended / ?error=account_disabled — account not active
+ *   ?reason=elsewhere — signed out because the agent signed in on another device
  *   ?registered=true — just finished signup
  *   ?add=1 — account switcher's "Add another login": don't bounce an
  *            already-signed-in user away, they're adding a second account.
  */
 
 const SUSPENDED = 'Your account is pending activation. Please contact your admin.'
+const ELSEWHERE = 'You were signed out because your account was signed in on another device. HUB can be used on one device at a time.'
 
 function LoginInner() {
     const router = useRouter()
@@ -41,12 +43,14 @@ function LoginInner() {
     useEffect(() => {
         const suspended = searchParams.get('reason') === 'suspended' || searchParams.get('error') === 'account_disabled'
         if (suspended) setError(SUSPENDED)
+        else if (searchParams.get('reason') === 'elsewhere') setError(ELSEWHERE)
         if (searchParams.get('registered') === 'true') setSuccess('Account created — you can sign in now.')
 
         // Already signed in (e.g. opened /login from a bookmark): go straight home.
         // Not when adding a second account, and not when we were just sent here
-        // because the account is disabled — that would bounce back and forth.
-        if (searchParams.get('add') === '1' || suspended) return
+        // because the account is disabled or was signed in elsewhere — that
+        // would bounce back and forth.
+        if (searchParams.get('add') === '1' || suspended || searchParams.get('reason') === 'elsewhere') return
         let active = true
         supabase.auth.getSession().then(async ({ data: { session } }) => {
             if (!active || !session) return

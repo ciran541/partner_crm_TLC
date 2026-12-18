@@ -1,6 +1,7 @@
 import { createServerSupabaseClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import type { Profile } from '@/lib/types/shared'
+import { checkSingleSession } from '@/lib/auth/singleSession'
 
 /**
  * Server-side helper: fetch the authenticated user and their profile.
@@ -36,6 +37,12 @@ export async function getServerUser(): Promise<{
         // guard (requireAdmin/Insurance/PropertyUser) and every route that
         // calls this directly goes through here, so one check covers them all.
         if ((profile as Profile | null)?.status === 'disabled') {
+            return { user: null, profile: null }
+        }
+
+        // Agents: one device at a time. A session replaced by a newer sign-in
+        // elsewhere is treated as logged out, so every /api route refuses it.
+        if (await checkSingleSession(supabase, user.id, profile as Profile | null) === 'replaced') {
             return { user: null, profile: null }
         }
 

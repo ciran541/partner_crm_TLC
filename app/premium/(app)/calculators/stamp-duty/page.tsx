@@ -5,7 +5,7 @@ import { CalculatorDraftScope, CalculatorResetButton, useCalcDraft } from '@/lib
 import Link from 'next/link'
 import { ArrowLeft, Receipt, Minus, Plus } from 'lucide-react'
 import { formatMoneyInput } from '@/lib/utils/formatCurrency'
-import { computeBsdBreakdown, absdForBuyers, type Residency } from '@/lib/insurance/stampDuty'
+import { computeBsdBreakdown, absdAmount, absdForBuyers, type Residency } from '@/lib/insurance/stampDuty'
 
 // BSD tiers + ABSD rate ladder come from lib/insurance/stampDuty.ts — the same
 // source the purchase and decoupling workflow engines compute from, so this
@@ -35,7 +35,7 @@ function computeABSD(
         married: purchaseType === 'jointMarried',
         propertyCount: countFor(existingCount),
     })
-    return { rate, amount: Math.round(value * rate) }
+    return { rate, amount: absdAmount(value, rate) }
 }
 
 // ── Helpers ────────────────────────────────────────────────────────────────────

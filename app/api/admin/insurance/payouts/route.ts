@@ -46,8 +46,9 @@ export async function POST(request: Request) {
             note: note ?? 'Reversal', recorded_by: auth.userId,
         })
         if (error) {
-            const dup = error.code === '23505'
-            return NextResponse.json({ error: dup ? 'That payout has already been reversed.' : 'Could not record the reversal.' }, { status: dup ? 409 : 500 })
+            if (error.code === '23505') return NextResponse.json({ error: 'That payout has already been reversed.' }, { status: 409 })
+            // e.g. dated before the payment it reverses (commission_payouts_date_floor)
+            return rpcError('payouts reverse', error, 'Could not record the reversal.')
         }
         return NextResponse.json({ ok: true })
     }

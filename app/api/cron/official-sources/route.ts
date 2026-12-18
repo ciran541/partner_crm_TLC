@@ -1,5 +1,4 @@
-import { NextResponse } from 'next/server'
-import { requireCronAuth } from '@/lib/auth/requireCron'
+import { runCronJob } from '@/lib/cron/runJob'
 import { checkDuePages } from '@/lib/insurance/officialSources'
 
 // GET /api/cron/official-sources — daily. Reads the official pages that are due,
@@ -8,14 +7,11 @@ import { checkDuePages } from '@/lib/insurance/officialSources'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
+// A page that couldn't be read is not a job failure: it already shows on Admin
+// Home's To do ("Official pages changed or unreadable").
 export async function GET(request: Request) {
-    const auth = requireCronAuth(request)
-    if (!auth.authorized) return auth.response
-    try {
+    return runCronJob(request, 'official-sources', async () => {
         const results = await checkDuePages()
-        return NextResponse.json({ success: true, checked: results.length, results })
-    } catch (e) {
-        console.error('[cron/official-sources]', e)
-        return NextResponse.json({ error: 'Official sources check failed' }, { status: 502 })
-    }
+        return { summary: { checked: results.length, results }, problems: [] }
+    })
 }

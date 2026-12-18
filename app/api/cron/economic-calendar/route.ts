@@ -1,6 +1,5 @@
-import { NextResponse } from 'next/server'
 import { refreshAll } from '@/lib/insurance/economicCalendar'
-import { requireCronAuth } from '@/lib/auth/requireCron'
+import { runCronJob } from '@/lib/cron/runJob'
 
 // GET /api/cron/economic-calendar — daily Vercel cron. Scrapes FOMC dates from
 // the Fed's own calendar page, refreshes CPI actual/previous/forecast from
@@ -10,9 +9,5 @@ export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
 export async function GET(request: Request) {
-    const auth = requireCronAuth(request)
-    if (!auth.authorized) return auth.response
-
-    const result = await refreshAll()
-    return NextResponse.json({ success: true, ...result })
+    return runCronJob(request, 'economic-calendar', async () => ({ summary: await refreshAll(), problems: [] }))
 }

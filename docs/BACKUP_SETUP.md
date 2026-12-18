@@ -1,5 +1,9 @@
 # Database Backup Setup (one-time)
 
+> **Stopped 2026-12-14.** The daily GitHub Action described here was switched
+> off and its workflow file deleted (owner's decision): database backups are now
+> Supabase's own. Kept for reference only; dumps already in R2 stay there.
+
 > Automated daily backup of the whole Supabase database to **Cloudflare R2**.
 > Runs via the GitHub Action in `.github/workflows/db-backup.yml`.
 > To **restore**, see `docs/DISASTER_RECOVERY.md`.

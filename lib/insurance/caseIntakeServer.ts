@@ -21,6 +21,9 @@ export async function ownMobileIndex(db: SupabaseClient, userId: string): Promis
             .select('id, client_name, client_mobile')
             .eq('created_by', userId)
             .not('client_mobile', 'is', null)
+            // A fixed order, or Postgres may repeat/skip rows between pages and a
+            // duplicate slips through for agents with 1,000+ cases (audit 3.3).
+            .order('id')
             .range(from, from + PAGE - 1)
         if (error) throw new Error(error.message)
         for (const c of data ?? []) {

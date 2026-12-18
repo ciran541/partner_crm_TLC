@@ -25,7 +25,7 @@ import {
     checkBorrowerAges,
     type BorrowerAgeCheck,
 } from '@/lib/insurance/loanCalc'
-import { calculateBSD, absdRate, type Residency } from '@/lib/insurance/stampDuty'
+import { calculateBSD, absdRate, absdAmount, type Residency } from '@/lib/insurance/stampDuty'
 import type { DecoupleWorkflow, DecoupleBorrower } from '@/lib/types/workflow'
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -74,7 +74,7 @@ export function propertyTenureCap(_type?: string): number {
 export function calculateABSD(price: number, residency?: string): { amount: number; ratePct: number } {
     const res: Residency = residency === 'pr' || residency === 'foreigner' ? residency : 'singaporean'
     const rate = absdRate(res, 1)
-    return { amount: price * rate, ratePct: rate * 100 }
+    return { amount: absdAmount(price, rate), ratePct: rate * 100 }
 }
 
 export function calculateSSD(

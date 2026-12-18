@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { X, Undo2, Check } from 'lucide-react'
 import Spinner from '@/components/shared/Spinner'
 import { todaySgt } from '@/lib/insurance/promotions'
+import { oldPaymentDateWarning } from '@/lib/shared/dates'
 import { money } from '@/components/insurance/earnings/EarningsOverview'
 import { askConfirm } from '@/components/shared/ConfirmDialog'
 import { getJson } from '@/lib/shared/getJson'
@@ -166,6 +167,7 @@ export default function RecordPayoutModal({ caseId, clientName, owed, warning, o
                                     <span className="block text-xs font-semibold text-slate-600 mb-1">Date paid</span>
                                     <input type="date" value={paidOn} max={todaySgt()} onChange={e => setPaidOn(e.target.value)}
                                         className="w-full h-10 px-3 rounded-lg border border-slate-200 bg-white text-sm outline-none focus:border-[#03a9e7]" />
+                                    {oldPaymentDateWarning(paidOn) && <span className="block text-xs text-amber-700 mt-1">{oldPaymentDateWarning(paidOn)}</span>}
                                 </label>
                                 <label className="block sm:col-span-2">
                                     <span className="block text-xs font-semibold text-slate-600 mb-1">Reference <span className="font-normal text-slate-400">(optional)</span></span>

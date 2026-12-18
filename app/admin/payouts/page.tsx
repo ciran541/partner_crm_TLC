@@ -16,6 +16,7 @@ import {
 import type { AgentCommissionRow } from '@/lib/insurance/commission'
 import { invalidateCaseData } from '@/lib/insurance/caseCache'
 import { todaySgt } from '@/lib/insurance/promotions'
+import { oldPaymentDateWarning } from '@/lib/shared/dates'
 import { useRouter } from 'next/navigation'
 import { askConfirm } from '@/components/shared/ConfirmDialog'
 
@@ -194,7 +195,8 @@ function BatchModal({ rows, onClose, onDone }: { rows: QueueRow[]; onClose: () =
                     <div className="px-4 py-3 flex justify-between font-extrabold text-[#052d4a]"><span>Total</span><span>{money(total)}</span></div>
                 </div>
                 <div className="grid sm:grid-cols-2 gap-3">
-                    <label className="text-xs font-semibold text-slate-600">Date paid<input type="date" value={paidOn} max={todaySgt()} onChange={e => setPaidOn(e.target.value)} className={`${FIELD} w-full mt-1 block`} /></label>
+                    <label className="text-xs font-semibold text-slate-600">Date paid<input type="date" value={paidOn} max={todaySgt()} onChange={e => setPaidOn(e.target.value)} className={`${FIELD} w-full mt-1 block`} />
+                        {oldPaymentDateWarning(paidOn) && <span className="block text-xs font-normal text-amber-700 mt-1">{oldPaymentDateWarning(paidOn)}</span>}</label>
                     <label className="text-xs font-semibold text-slate-600">Bank reference (optional)<input value={reference} maxLength={120} onChange={e => setReference(e.target.value)} className={`${FIELD} w-full mt-1 block`} /></label>
                 </div>
                 {err && <p role="alert" className="text-sm text-red-600">{err}</p>}

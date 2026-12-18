@@ -10,6 +10,7 @@ import type { SoraRates } from '@/lib/insurance/sora'
 import { computeRefiSavings, tdsrRatioForLoan, TDSR_LIMIT, type RefiSavings } from '@/lib/insurance/loanCalc'
 import { applyLoanSizeFilter, matchesPropType, matchesRateType, matchesFeature, type PropTypeFilter } from '@/lib/insurance/rateFilters'
 import { effectiveRate, projectPackage, type PackageProjection } from '@/lib/insurance/ratePricing'
+import { normalizeBankKey } from '@/lib/insurance/bankSubmission'
 
 // Pricing lives in ratePricing.ts; re-exported so existing server imports keep working.
 export { effectiveRate, projectPackage }
@@ -124,9 +125,11 @@ export function recommendPackages(
     // Same filtering as the Rates page: loan-size tiering (+ priority thresholds
     // + ≤10% appeal), exclude the current bank, property type, preference (BUC
     // boundary), then the granular rate-type and feature pills.
+    // "DBS Bank" on an imported case must still exclude "DBS" (audit 2.7).
+    const currentBankKey = normalizeBankKey(criteria.currentBank)
     const candidates = applyLoanSizeFilter(packages, outstandingLoan, new Set(criteria.priorityBanks ?? []))
         .filter(({ pkg }) =>
-            (!criteria.currentBank || pkg.bank !== criteria.currentBank) &&
+            (!currentBankKey || normalizeBankKey(pkg.bank) !== currentBankKey) &&
             matchesPropType(pkg, criteria.propType ?? '') &&
             matchesPreference(pkg.category, criteria.preference, criteria.includeBuc) &&
             matchesRateType(pkg, criteria.rateTypes ?? new Set()) &&

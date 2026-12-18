@@ -16,3 +16,11 @@ export function todaySgt(now: Date = new Date()): string {
 export function daysFromTodaySgt(days: number, now: Date = new Date()): string {
     return todaySgt(new Date(now.getTime() + days * 86_400_000))
 }
+
+/**
+ * A payment date more than 60 days back is allowed but probably a typo (audit 1.6):
+ * the payout screens show this warning under the date.
+ */
+export function oldPaymentDateWarning(date: string, now: Date = new Date()): string | null {
+    return date !== '' && date < daysFromTodaySgt(-60, now) ? 'This date is more than 60 days ago. Check it before recording.' : null
+}
