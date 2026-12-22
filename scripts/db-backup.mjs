@@ -23,7 +23,7 @@
  */
 
 import { mkdirSync, readdirSync, rmSync, writeFileSync, readFileSync } from 'fs'
-import { resolve, relative } from 'path'
+import { resolve, relative, basename } from 'path'
 import { gzipSync, gunzipSync } from 'zlib'
 import { pathToFileURL } from 'url'
 import { ROOT, loadEnv, projectRef, query, ident } from './lib/supabaseApi.mjs'
@@ -86,7 +86,10 @@ function pruneOld(keep) {
     return old
 }
 
-/** Takes a backup; returns its file path. Throws if anything fails, so callers can refuse to continue. */
+/**
+ * Takes a backup; returns { file, label, tableCount, rowCount, sizeBytes }.
+ * Throws if anything fails, so callers can refuse to continue.
+ */
 export async function runBackup({ label = '' } = {}) {
     loadEnv()
     const ref = projectRef()
@@ -134,17 +137,37 @@ export async function runBackup({ label = '' } = {}) {
     }
 
     const removed = pruneOld(Number(process.env.BACKUP_KEEP) || 10)
-    const sizeMb = (readFileSync(file).length / 1e6).toFixed(1)
+    const sizeBytes = readFileSync(file).length
+    const sizeMb = (sizeBytes / 1e6).toFixed(1)
     console.log(`\n✓ Backup saved: ${relative(ROOT, file)}  (${tables.length} tables, ${totalRows} rows, ${sizeMb} MB, ${((Date.now() - started) / 1000).toFixed(0)}s)`)
     if (moved.length) console.log(`  Rows changed while reading (people were using HUB): ${moved.join(', ')}`)
     if (removed.length) console.log(`  Removed ${removed.length} older backup(s), keeping the newest ${Number(process.env.BACKUP_KEEP) || 10}`)
-    return file
+    return { file, label: safeLabel || null, tableCount: tables.length, rowCount: totalRows, sizeBytes }
+}
+
+const sqlText = (v) => (v == null ? 'NULL' : `'${String(v).replace(/'/g, "''")}'`)
+
+/**
+ * Notes the backup in db_backup_runs so Admin → Recovery can show it (the file
+ * itself never leaves this computer). Never throws: a backup is still a backup
+ * if the note can't be written (e.g. before migration 20261226000000 is pushed).
+ * migrations / pushed: only from db:push.
+ */
+export async function recordBackup(b, { migrations = null, pushed = null } = {}) {
+    try {
+        const versions = migrations?.map(m => String(m).match(/^\d{14}/)?.[0]).filter(Boolean)
+        await query(`INSERT INTO public.db_backup_runs (file_name, label, table_count, row_count, size_bytes, migrations, pushed)
+            VALUES (${sqlText(basename(b.file))}, ${sqlText(b.label)}, ${Number(b.tableCount)}, ${Number(b.rowCount)}, ${Number(b.sizeBytes)},
+                    ${versions?.length ? `ARRAY[${versions.map(sqlText).join(', ')}]::text[]` : 'NULL'}, ${pushed == null ? 'NULL' : pushed ? 'true' : 'false'})`)
+    } catch (err) {
+        console.log(`  (Couldn't note the backup for Admin → Recovery: ${String(err.message).slice(0, 160)})`)
+    }
 }
 
 // Run directly: npm run db:backup [-- label]
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     console.log('Backing up the live database…')
-    runBackup({ label: process.argv[2] ?? '' }).catch(err => {
+    runBackup({ label: process.argv[2] ?? '' }).then(recordBackup).catch(err => {
         console.error(`\n✗ Backup failed: ${err.message}`)
         process.exit(1)
     })

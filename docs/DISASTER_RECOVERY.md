@@ -9,6 +9,10 @@
 
 ---
 
+> **Admins:** the same steps in plain words, plus a live check of each backup,
+> are in HUB at **Admin → Recovery** (`/admin/recovery`). This file is the
+> technical version for developers.
+
 ## 0. Which situation are you in?
 
 | What happened | Go to | Data you lose |

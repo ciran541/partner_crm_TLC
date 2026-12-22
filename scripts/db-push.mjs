@@ -13,7 +13,7 @@ import { spawnSync } from 'child_process'
 import { readFileSync, existsSync } from 'fs'
 import { resolve, relative } from 'path'
 import { ROOT } from './lib/supabaseApi.mjs'
-import { runBackup } from './db-backup.mjs'
+import { runBackup, recordBackup } from './db-backup.mjs'
 
 const extra = process.argv.slice(2)
 // One command string through the shell (npx is a .cmd on Windows); extra args are the user's own
@@ -70,9 +70,9 @@ if (risky) {
 
 // 2. Backup first; no backup, no push
 console.log('\nBacking up the live database first…')
-let backupFile
+let backup
 try {
-    backupFile = await runBackup({ label: 'before-push' })
+    backup = await runBackup({ label: 'before-push' })
 } catch (err) {
     console.error(`\n✗ Backup failed: ${err.message}`)
     console.error('  Nothing was pushed. Fix the backup (or run it again) before pushing.')
@@ -82,7 +82,9 @@ try {
 // 3. Push (the Supabase CLI asks you to confirm)
 console.log('\nPushing…')
 const push = run(`npx supabase db push --remote ${extraArgs}`, { stdio: 'inherit' })
-const backupRel = relative(ROOT, backupFile)
+const backupRel = relative(ROOT, backup.file)
+// Noted after the push, so the very push that creates db_backup_runs is recorded too
+await recordBackup(backup, { migrations: pending, pushed: push.status === 0 })
 if (push.status !== 0) {
     console.error('\n✗ The push failed or was cancelled.')
     console.error(`  Migrations before the failing one may already be applied (check: npx supabase migration list --linked).`)

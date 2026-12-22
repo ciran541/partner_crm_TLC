@@ -7,7 +7,7 @@ import { useRouter, usePathname } from 'next/navigation'
 import { accountLabel, canAccessAdmin, getSafeRoute } from '@/lib/permissions'
 import {
     LayoutDashboard, Users, BarChart3, DollarSign, LogOut, Menu, X, Building2, Bell, ClipboardList, Percent, BookOpen,
-    Newspaper, CalendarClock, Landmark, History, Gift, Target, Wallet, PanelLeftClose, PanelLeftOpen, Sparkles, Settings,
+    Newspaper, CalendarClock, Landmark, History, Gift, Target, Wallet, PanelLeftClose, PanelLeftOpen, Sparkles, Settings, LifeBuoy,
 } from 'lucide-react'
 import Spinner from '@/components/shared/Spinner'
 import AccountSwitcher from '@/components/shared/AccountSwitcher'
@@ -67,6 +67,7 @@ const NAV: { label: string; items: NavItem[] }[] = [
             { name: 'Audit Log', href: '/admin/audit-log', icon: History },
             { name: 'AI Spend', href: '/admin/ai-spend', icon: Sparkles },
             { name: 'Settings', href: '/admin/settings', icon: Settings },
+            { name: 'Recovery', href: '/admin/recovery', icon: LifeBuoy },
         ],
     },
 ]
