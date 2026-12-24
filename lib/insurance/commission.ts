@@ -50,6 +50,11 @@ export function caseTerms(
     }
 }
 
+/** The agent earns nothing on this case (its own share is set to 0). */
+export function isZeroShare(c: { agent_share?: number | string | null }): boolean {
+    return c.agent_share != null && Number(c.agent_share) === 0
+}
+
 export function commissionWithFee(loan: number, fee = 0, terms: CommissionTerms = DEFAULT_TERMS): CommissionResult & { correctionFee: number } {
     const base = calculateCommission(loan, terms.rate, terms.share)
     const correctionFee = Number.isFinite(fee) ? Math.max(0, Math.round(fee * 100) / 100) : 0

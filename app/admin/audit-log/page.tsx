@@ -19,7 +19,7 @@ interface Entry {
 const ACTIONS: Record<string, string> = {
     user_created: 'User created', user_updated: 'User updated', password_reset: 'Password reset', invite_created: 'Invite created', invite_revoked: 'Invite revoked',
     admin_edit: 'Case edited', correction: 'Correction', stage_change: 'Stage changed', commission_status_change: 'Payout status changed',
-    unusual_data_use: 'Unusual data use', settings_updated: 'Settings changed', bank_added: 'Bank added', bank_updated: 'Bank changed', banks_reordered: 'Bank order changed',
+    unusual_data_use: 'Unusual data use', settings_updated: 'Settings changed', lead_inbox_updated: 'Lead Inbox changed', bank_added: 'Bank added', bank_updated: 'Bank changed', banks_reordered: 'Bank order changed',
     payout_recorded: 'Agent paid', payout_reversed: 'Payout reversed', bank_receipt: 'Received from bank', bank_clawback: 'Bank clawback', bank_reversal: 'Bank record reversed',
 }
 const TONE = { user: 'grey', case: 'blue', payout: 'green', bank: 'amber' } as const

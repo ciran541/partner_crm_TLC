@@ -10,6 +10,7 @@ import { clearCaseCaches } from '@/lib/insurance/caseCache'
 import { actionCentreStore } from '@/lib/insurance/actionCentreStore'
 import { NOW_KEY, type ActionMeta, type ActionRow } from '@/lib/insurance/actionCentre'
 import { useList } from '@/lib/shared/useList'
+import { useMenuExtras } from '@/lib/shared/menuExtras'
 import { removeLinkedAccount, saveLinkedAccount } from '@/lib/auth/accountSwitcher'
 import AccountSwitcher from '@/components/shared/AccountSwitcher'
 import { needsReconsent } from '@/lib/legal/checkConsent'
@@ -38,10 +39,14 @@ import {
     Landmark,
     PanelLeftClose,
     PanelLeftOpen,
+    Inbox,
 } from 'lucide-react'
 
 type NavChild = { name: string; href: string }
-type NavItem = { name: string; href: string; icon: React.ElementType; soon?: boolean; children?: NavChild[] }
+type NavItem = { name: string; href: string; icon: React.ElementType; soon?: boolean; children?: NavChild[]; badge?: number }
+
+// Icons for the items GET /api/insurance/menu adds for some accounts.
+const EXTRA_ICONS: Record<string, React.ElementType> = { inbox: Inbox }
 
 // ── Front-of-house ("Tools") — client-safe. These are the screens an agent uses
 //    WHILE sitting with a client. Nothing here reveals other clients or the
@@ -177,7 +182,8 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
     const [displayName, setDisplayName] = useState<string | null>(null)
 
     const isAdmin = role != null && isAdminRole(role as UserRole)
-    const internalItems = internalNav
+    const extras = useMenuExtras(pathname)
+    const internalItems: NavItem[] = [...extras.map(e => ({ name: e.name, href: e.href, icon: EXTRA_ICONS[e.icon] ?? LayoutGrid, badge: e.badge })), ...internalNav]
     const internalActive = internalItems.some(i => isActiveHref(pathname, i.href))
     const moreToolsActive = moreTools.some(t => isGroupActive(pathname, t))
 
@@ -301,11 +307,12 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
         router.push('/login')
     }
 
+    const badgeOf = (item: NavItem) => (item.href === ACTION_CENTRE_HREF ? overdueCount : item.badge ?? 0)
     const renderToolLink = (item: NavItem) => {
+        const badge = badgeOf(item)
         const hasChildren = !!item.children?.length
         if (rail) {
             const active = hasChildren ? isGroupActive(pathname, item) : isActiveHref(pathname, item.href)
-            const showDot = item.href === ACTION_CENTRE_HREF && overdueCount > 0
             return (
                 <li key={item.name}>
                     <Link
@@ -317,9 +324,9 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
                         style={{ paddingLeft: active ? 0 : 3, paddingRight: 0 }}
                     >
                         <item.icon size={22} />
-                        {showDot && (
+                        {badge > 0 && (
                             <span className="absolute top-1.5 right-3 min-w-4 h-4 px-1 rounded-full bg-red-500 text-white text-[9px] font-bold leading-4 text-center">
-                                {overdueCount > 9 ? '9+' : overdueCount}
+                                {badge > 9 ? '9+' : badge}
                             </span>
                         )}
                     </Link>
@@ -336,10 +343,10 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
                     >
                         <item.icon size={20} />
                         <span className="flex-1">{item.name}</span>
-                        {item.href === ACTION_CENTRE_HREF && overdueCount > 0 && (
+                        {badge > 0 && (
                             <span className="text-[10px] font-bold text-white bg-red-500 rounded-full px-1.5 min-w-4.5 text-center leading-4.5"
-                                title={`${overdueCount} overdue follow-up${overdueCount === 1 ? '' : 's'}`}>
-                                {overdueCount > 99 ? '99+' : overdueCount}
+                                title={item.href === ACTION_CENTRE_HREF ? `${badge} overdue follow-up${badge === 1 ? '' : 's'}` : `${badge} waiting`}>
+                                {badge > 99 ? '99+' : badge}
                             </span>
                         )}
                         {item.soon && (

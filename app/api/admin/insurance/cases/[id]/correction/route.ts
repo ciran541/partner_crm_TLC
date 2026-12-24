@@ -4,6 +4,7 @@ import { requireAdminUser } from '@/lib/auth/requireAdmin'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { rpcError } from '@/lib/admin/rpcError'
 import { loadOrgSettings, orgIdOfUser } from '@/lib/settings/server'
+import { isZeroShare } from '@/lib/insurance/commission'
 
 const schema = z.object({ reason: z.string().trim().min(1).max(2000), charge: z.boolean(), updated_at: z.string() })
 
@@ -22,9 +23,11 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     // The fee is the case owner's company setting (correctionFee, default $50).
     let fee = 0
     if (parsed.data.charge) {
-        const { data: owner } = await db.from('cases').select('created_by').eq('id', id).maybeSingle()
+        const { data: owner } = await db.from('cases').select('created_by, agent_share').eq('id', id).maybeSingle()
         if (!owner) return NextResponse.json({ error: 'Case not found' }, { status: 404 })
-        fee = (await loadOrgSettings(await orgIdOfUser(owner.created_by as string))).settings.correctionFee
+        // A case whose agent earns nothing (share 0) has nothing to charge: the fee
+        // would sit in Payouts as an amount owed that can never be settled.
+        fee = isZeroShare(owner) ? 0 : (await loadOrgSettings(await orgIdOfUser(owner.created_by as string))).settings.correctionFee
     }
     const { data, error } = await db.rpc('admin_edit_case', {
         p_case: id, p_actor: auth.userId, p_expected: parsed.data.updated_at, p_changes: {},

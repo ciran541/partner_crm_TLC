@@ -3,6 +3,7 @@
 import { invalidatePagedCases, clearPagedCasesCache } from '@/lib/insurance/usePagedCases'
 import { ownCasesStore } from '@/lib/insurance/ownCasesStore'
 import { actionCentreStore } from '@/lib/insurance/actionCentreStore'
+import { clearMenu } from '@/lib/shared/menuExtras'
 
 /**
  * One entry point for "case data changed" and "user signed out".
@@ -34,8 +35,14 @@ export function invalidateAfterMove(): void {
     actionCentreStore.invalidate()
 }
 
+/** Stores that only some accounts use register themselves, so this file needn't know them. */
+const onSignOut = new Set<() => void>()
+export function registerSignOutClear(clear: () => void): void { onSignOut.add(clear) }
+
 /** Call on sign-out so the next user never sees the previous user's data. */
 export function clearCaseCaches(): void {
+    onSignOut.forEach(clear => clear())
+    clearMenu()
     clearPagedCasesCache()
     ownCasesStore.clear()
     actionCentreStore.clear()

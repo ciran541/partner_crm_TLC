@@ -6,6 +6,7 @@ import { rpcError } from '@/lib/admin/rpcError'
 import { isLeadSource } from '@/lib/insurance/leadSources'
 import { loadOrgSettings, orgIdOfUser } from '@/lib/settings/server'
 import { closedWonTotals, loanSpecsFor, packageSummary } from '@/lib/insurance/closedWon'
+import { isZeroShare } from '@/lib/insurance/commission'
 import { getCurrentSora } from '@/lib/insurance/sora'
 import { syncInsuranceFollowUp } from '@/lib/google/syncFollowUpInsurance'
 import type { Case, CaseType, ClosedWonData } from '@/lib/types'
@@ -128,7 +129,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
         p_case: id, p_actor: auth.userId, p_expected: body.updated_at, p_changes: out,
         p_reason: body.reason ?? null,
         // The fee is the case owner's company setting (correctionFee, default $50).
-        p_fee: body.charge ? (await loadOrgSettings(await orgIdOfUser(before.created_by))).settings.correctionFee : 0,
+        p_fee: body.charge && !isZeroShare(before) ? (await loadOrgSettings(await orgIdOfUser(before.created_by))).settings.correctionFee : 0,
         p_reopen: false,
     })
     if (error) return rpcError('admin edit case', error, 'Could not save the changes.')

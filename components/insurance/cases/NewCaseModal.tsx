@@ -51,16 +51,37 @@ const blankForm = (keep?: Pick<Form, 'case_type' | 'stage' | 'lead_source'>): Fo
 
 const inp = 'w-full px-3 py-2.5 text-sm rounded-lg border border-slate-200 outline-none focus:border-[#03a9e7] focus:ring-2 focus:ring-[#03a9e7]/10 bg-white transition-colors'
 
-export default function NewCaseModal({ onClose, onCreated }: {
+/** Opened with details already known: starting values, its own route and what happens after. */
+export interface CasePreset {
+    title: string
+    note: string
+    submitUrl: string
+    /** RawIntake values as text. Ones without a field here are still sent, so they reach the workflow. */
+    values: Record<string, string>
+    onSaved: (result: { id: string; mine: boolean; ownerName: string | null }) => void
+}
+
+function presetForm(values: Record<string, string>, sources: string[]): Form {
+    const form = { ...blankForm() }
+    for (const k of Object.keys(form) as (keyof Form)[]) {
+        const v = values[k]
+        if (v) (form as Record<string, string>)[k] = k === 'loan_amount' || k === 'subsidy' ? formatMoneyInput(String(Math.round(Number(v)))) : v
+    }
+    if (!sources.includes(form.lead_source)) form.lead_source = ''
+    return form
+}
+
+export default function NewCaseModal({ onClose, onCreated, preset }: {
     onClose: () => void
     onCreated: (id: string) => void
+    preset?: CasePreset
 }) {
     const { leadSources } = useOrgSettings()
     const shownSources = activeLeadSources(leadSources)
-    const [form, setForm] = useState<Form>(() => blankForm())
+    const [form, setForm] = useState<Form>(() => (preset ? presetForm(preset.values, shownSources.map(s => s.value)) : blankForm()))
     const [saving, setSaving] = useState(false)
     const [error, setError] = useState<string | null>(null)
-    const [duplicate, setDuplicate] = useState<{ id: string; name: string | null } | null>(null)
+    const [duplicate, setDuplicate] = useState<{ id: string; name: string | null; ownerName?: string | null } | null>(null)
     const [addedCount, setAddedCount] = useState(0)
 
     const set = <K extends keyof Form>(k: K, v: Form[K]) => {
@@ -72,10 +93,10 @@ export default function NewCaseModal({ onClose, onCreated }: {
         setSaving(true)
         setError(null)
         try {
-            const res = await fetch('/api/insurance/cases', {
+            const res = await fetch(preset?.submitUrl ?? '/api/insurance/cases', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ ...form, force }),
+                body: JSON.stringify({ ...preset?.values, ...form, force }),
             })
             const json = await res.json().catch(() => ({}))
             if (res.status === 409 && json.existing) { setDuplicate(json.existing); return }
@@ -83,7 +104,9 @@ export default function NewCaseModal({ onClose, onCreated }: {
 
             invalidateCaseData()
             setDuplicate(null)
-            if (addAnother) {
+            if (preset) {
+                preset.onSaved(json)
+            } else if (addAnother) {
                 setAddedCount(n => n + 1)
                 setForm(f => blankForm({ case_type: f.case_type, stage: f.stage, lead_source: f.lead_source }))
             } else {
@@ -100,11 +123,12 @@ export default function NewCaseModal({ onClose, onCreated }: {
     const sourceInfo = shownSources.find(s => s.value === form.lead_source)
 
     return (
-        <Modal title="New Case" onClose={onClose} size="lg">
+        <Modal title={preset?.title ?? 'New Case'} onClose={onClose} size="lg">
             <form
                 className="space-y-5"
                 onSubmit={e => { e.preventDefault(); if (canSave) save(false) }}
             >
+                {preset && <p className="text-sm text-slate-600 bg-sky-50 border border-sky-100 rounded-lg px-3 py-2">{preset.note}</p>}
                 {addedCount > 0 && (
                     <p className="text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2">
                         {addedCount} case{addedCount > 1 ? 's' : ''} added. Keep going, or close when done.
@@ -214,9 +238,9 @@ export default function NewCaseModal({ onClose, onCreated }: {
                     <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs text-amber-800 flex items-start gap-2">
                         <AlertTriangle size={14} className="shrink-0 mt-0.5" />
                         <div className="space-y-1.5">
-                            <p>You already have a case with this mobile{duplicate.name ? ` (${duplicate.name})` : ''}.</p>
+                            <p>{duplicate.ownerName ? `${duplicate.ownerName} already has` : 'You already have'} a case with this mobile{duplicate.name ? ` (${duplicate.name})` : ''}.</p>
                             <div className="flex gap-3">
-                                <Link href={`/premium/cases/${duplicate.id}`} className="font-bold underline">Open it</Link>
+                                {!duplicate.ownerName && <Link href={`/premium/cases/${duplicate.id}`} className="font-bold underline">Open it</Link>}
                                 <button type="button" onClick={() => save(false, true)} className="font-bold underline">Create a new case anyway</button>
                             </div>
                         </div>
@@ -228,10 +252,10 @@ export default function NewCaseModal({ onClose, onCreated }: {
                     <button type="button" onClick={onClose} className="text-sm font-semibold text-slate-500 hover:text-slate-700 px-3 py-2">
                         Cancel
                     </button>
-                    <button type="button" disabled={!canSave} onClick={() => save(true)}
+                    {!preset && <button type="button" disabled={!canSave} onClick={() => save(true)}
                         className="text-sm font-semibold px-4 py-2 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-40">
                         Save &amp; add another
-                    </button>
+                    </button>}
                     <button type="submit" disabled={!canSave} className="btn-primary text-sm px-5 py-2 flex items-center gap-2 disabled:opacity-40">
                         {saving && <Loader2 size={14} className="animate-spin" />} Save case
                     </button>

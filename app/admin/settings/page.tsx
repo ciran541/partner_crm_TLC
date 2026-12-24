@@ -2,9 +2,10 @@
 
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import {
-    Settings, RotateCcw, ArrowUp, ArrowDown, Plus, Building2, Wallet, CalendarClock, Megaphone, Mail, Landmark, Percent, Check, Info, ClipboardCheck, X,
+    Settings, RotateCcw, ArrowUp, ArrowDown, Plus, Building2, Wallet, CalendarClock, Megaphone, Mail, Landmark, Percent, Check, Info, ClipboardCheck, X, Inbox,
 } from 'lucide-react'
 import Skeleton from '@/components/shared/Skeleton'
+import LeadInboxSettings from '@/components/admin/LeadInboxSettings'
 import { askConfirm } from '@/components/shared/ConfirmDialog'
 import { ErrorBox, FIELD, PageTitle, useGet, when } from '@/components/admin/ui'
 import {
@@ -29,7 +30,9 @@ import { PIPELINE_STAGES, stageLabel } from '@/lib/insurance/stages'
 
 interface Loaded { settings: OrgSettings; defaults: OrgSettings; updatedAt: string | null }
 
-type SectionKey = 'company' | 'money' | 'followups' | 'sources' | 'reminder' | 'submission' | 'rates' | 'banks'
+type SectionKey = 'company' | 'money' | 'followups' | 'sources' | 'reminder' | 'submission' | 'rates' | 'banks' | 'leads'
+/** Sections with their own instant saves instead of Save / Discard. */
+const INSTANT: SectionKey[] = ['banks', 'leads']
 type NumberKey = (typeof NUMBER_FIELDS)[number]['key']
 
 const SECTIONS: { key: SectionKey; label: string; icon: typeof Settings; title: string; description: string; keys: (keyof OrgSettings)[] }[] = [
@@ -41,6 +44,7 @@ const SECTIONS: { key: SectionKey; label: string; icon: typeof Settings; title: 
     { key: 'submission', label: 'Bank submissions', icon: ClipboardCheck, title: 'Bank submissions', description: 'How each bank takes applications. Once an agent picks a package from a Digital bank, the steps below replace the usual next steps in the workflow.', keys: ['submission'] },
     { key: 'rates', label: 'Rates', icon: Percent, title: 'Rates', description: 'Warnings agents see on the Rates page and Step 4.', keys: ['soraStaleAfterDays'] },
     { key: 'banks', label: 'Banks', icon: Landmark, title: 'Banks', description: 'Every bank dropdown in HUB (both plans) uses this list, in this order. Changes here save straight away.', keys: [] },
+    { key: 'leads', label: 'Lead Inbox', icon: Inbox, title: 'Lead Inbox', description: 'A private inbox for the company’s own leads. Only the people below can see that it exists. Changes here save straight away.', keys: [] },
 ]
 
 const SAMPLE = { to: '', clientName: 'Tan Wei Ming', agentName: 'Mary Lim', agentMobile: '9123 4567', agentEmail: 'mary@example.com', bank: 'DBS', lockInEnd: '2027-03-31' }
@@ -120,8 +124,8 @@ function SettingsScreen({ loaded }: { loaded: Loaded }) {
         for (const k of SECTIONS.find(s => s.key === key)!.keys) (out as Record<string, unknown>)[k] = draft[k]
         return out
     }
-    const changesIn = (key: SectionKey) => (key === 'banks' ? [] : settingChanges(saved, sectionDraft(key)))
-    const dirtyIn = (key: SectionKey) => key !== 'banks' && (changesIn(key).length > 0 || !!problemIn(key))
+    const changesIn = (key: SectionKey) => (INSTANT.includes(key) ? [] : settingChanges(saved, sectionDraft(key)))
+    const dirtyIn = (key: SectionKey) => !INSTANT.includes(key) && (changesIn(key).length > 0 || !!problemIn(key))
     const problem = problemIn(section)
     const changes = problem ? [] : changesIn(section)
     const dirty = dirtyIn(section)
@@ -291,9 +295,11 @@ function SettingsScreen({ loaded }: { loaded: Loaded }) {
                     ))}
 
                     {section === 'banks' && <BanksEditor />}
+
+                    {section === 'leads' && <LeadInboxSettings />}
                 </div>
 
-                {section !== 'banks' && (
+                {!INSTANT.includes(section) && (
                     <footer className="sticky bottom-0 z-10 flex flex-wrap items-center justify-end gap-3 px-5 sm:px-6 py-3 border-t border-slate-100 bg-slate-50/95 backdrop-blur">
                         <p role="status" className={`text-sm mr-auto ${saveError ? 'text-red-600' : problem ? 'text-amber-700' : justSaved ? 'text-emerald-700' : 'text-slate-500'}`}>
                             {saveError ?? problem ?? (justSaved ? <span className="inline-flex items-center gap-1"><Check size={15} /> Saved</span>
