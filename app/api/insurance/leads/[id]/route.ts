@@ -51,7 +51,7 @@ export async function GET(_request: Request, { params }: Ctx) {
 
 const patchSchema = z.object({
     status: z.enum(SETTABLE_STATUSES).optional(),
-    follow_up_date: z.string().optional(),
+    follow_up_date: z.string().nullable().optional(),
     assigned_to: uuid.nullable().optional(),
     name: z.string().trim().min(1, 'Name is required').max(120).optional(),
     mobile: z.string().trim().max(40).optional(),
@@ -59,7 +59,7 @@ const patchSchema = z.object({
     note: z.string().trim().max(2000, 'Notes can be up to 2,000 characters').optional(),
 }).strict()
 
-/** PATCH — status, assignee, contact details and/or a note. Every change is logged with who made it. */
+/** PATCH — status, follow-up date (null clears it), assignee, contact details and/or a note. Every change is logged with who made it. */
 export async function PATCH(request: Request, { params }: Ctx) {
     const auth = await requireLeadInbox()
     if (!auth.authorized) return auth.response
@@ -71,13 +71,11 @@ export async function PATCH(request: Request, { params }: Ctx) {
     const { note, follow_up_date, ...b } = parsed.data
 
     const changes: Record<string, string | null> = {}
-    if (b.status) {
-        changes.status = b.status
-        if (b.status === 'follow_up') {
-            if (!isDay(follow_up_date ?? null)) return bad('Choose when to follow up')
-            if (follow_up_date! < todaySgt()) return bad('The follow-up date is in the past')
-            changes.follow_up_date = follow_up_date!
-        }
+    if (b.status) changes.status = b.status
+    if (follow_up_date !== undefined) {
+        if (follow_up_date !== null && !isDay(follow_up_date)) return bad('Choose when to follow up')
+        if (follow_up_date !== null && follow_up_date < todaySgt()) return bad('The follow-up date is in the past')
+        changes.follow_up_date = follow_up_date
     }
     if (b.assigned_to !== undefined) changes.assigned_to = b.assigned_to
     if (b.name !== undefined) changes.name = b.name

@@ -1,11 +1,12 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { ArrowRight, MessageCircle, Pencil, Phone, UserCheck } from 'lucide-react'
+import { ArrowRight, ChevronDown, ChevronUp, MessageCircle, Pencil, Phone, UserCheck } from 'lucide-react'
 import Modal from '@/components/shared/Modal'
 import Skeleton from '@/components/shared/Skeleton'
+import { askConfirm } from '@/components/shared/ConfirmDialog'
 import LoadFailed from '@/components/shared/LoadFailed'
 import NewCaseModal from '@/components/insurance/cases/NewCaseModal'
 import { getJson } from '@/lib/shared/getJson'
@@ -13,13 +14,35 @@ import { todaySgt } from '@/lib/insurance/promotions'
 import { addDays } from '@/lib/insurance/followUps'
 import { stageLabel } from '@/lib/insurance/stages'
 import { leadsChanged } from '@/lib/leads/leadStore'
-import { SETTABLE_STATUSES, STATUS_LABELS, eventText, internationalMobile, type LeadDetail } from '@/lib/leads/leads'
+import { eventText, internationalMobile, isOpen, showMobile, type LeadDetail } from '@/lib/leads/leads'
+import StatusSelect from './StatusSelect'
 
 const when = (iso: string) => new Date(iso).toLocaleString('en-SG', { timeZone: 'Asia/Singapore', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' })
 const inp = 'h-11 px-3 text-sm rounded-lg border border-slate-200 bg-white outline-none focus:border-[#03a9e7]'
 const action = 'min-h-11 px-4 rounded-lg border border-slate-200 bg-white text-sm font-semibold text-[#0369a1] hover:bg-slate-50 inline-flex items-center gap-2'
 
-export default function LeadModal({ id, onClose, onDone }: { id: string; onClose: () => void; onDone: (message: string) => void }) {
+const fact = 'block text-xs font-semibold text-slate-500 mb-1.5'
+
+/** One lead, beside the list. The arrows go through the list without closing it. */
+export default function LeadPanel(p: { id: string; ids: string[]; onOpen: (id: string) => void; onClose: () => void; onDone: (message: string) => void }) {
+    // The list can change under an open lead (its status moved it away): keep the order it was opened in.
+    const [ids, setIds] = useState(p.ids)
+    if (!ids.includes(p.id) && p.ids.includes(p.id)) setIds(p.ids)
+    const at = ids.indexOf(p.id)
+    // Leaving with a note typed but not added would lose it.
+    const draft = useRef('')
+    const leave = async (go: () => void) => {
+        if (draft.current.trim() && !await askConfirm({ title: 'Leave without adding your note?', message: 'The note you typed is not saved yet.', confirmLabel: 'Leave', tone: 'warn' })) return
+        draft.current = ''
+        go()
+    }
+    const step = (to: number, label: string, Icon: typeof ChevronUp) => (
+        <button type="button" aria-label={label} disabled={at < 0 || !ids[to]} onClick={() => void leave(() => p.onOpen(ids[to]))} className="w-11 h-11 rounded-lg border border-slate-200 bg-white text-slate-600 inline-flex items-center justify-center disabled:opacity-30"><Icon size={18} /></button>
+    )
+    return <Lead key={p.id} id={p.id} draft={draft} onClose={() => void leave(p.onClose)} onDone={p.onDone} nav={<div className="flex gap-1.5">{step(at - 1, 'Previous lead', ChevronUp)}{step(at + 1, 'Next lead', ChevronDown)}</div>} />
+}
+
+function Lead({ id, nav, draft, onClose, onDone }: { id: string; nav: ReactNode; draft: RefObject<string>; onClose: () => void; onDone: (message: string) => void }) {
     const router = useRouter()
     const url = `/api/insurance/leads/${id}`
     const [d, setD] = useState<LeadDetail | null>(null)
@@ -27,7 +50,8 @@ export default function LeadModal({ id, onClose, onDone }: { id: string; onClose
     const [error, setError] = useState<string | null>(null)
     const [busy, setBusy] = useState(false)
     const [note, setNote] = useState('')
-    const [date, setDate] = useState<string | null>(null)      // open = choosing a follow-up date
+    useEffect(() => { draft.current = note }, [draft, note])
+    const [date, setDate] = useState<string | null>(null)      // typed but not saved yet
     const [edit, setEdit] = useState<{ name: string; mobile: string; email: string } | null>(null)
     const [converting, setConverting] = useState(false)
 
@@ -70,9 +94,11 @@ export default function LeadModal({ id, onClose, onDone }: { id: string; onClose
 
     const l = d?.lead
     const wa = internationalMobile(l?.mobile)
+    /** A follow-up day, saved at once. */
+    const follow = async (day: string | null) => { if (day !== (l?.follow_up_date ?? null)) await save({ follow_up_date: day }); setDate(null) }
     const nameOf = (uid: string) => d?.people.find(p => p.id === uid)?.name ?? 'someone who no longer has access'
     return (
-        <Modal title={l ? l.name || 'No name given' : 'Lead'} onClose={onClose} size="lg">
+        <Modal title={l ? l.name || 'No name given' : 'Lead'} onClose={onClose} size="lg" side="right" actions={nav}>
             {!d || !l ? (loadError ? <LoadFailed message={loadError} onRetry={() => { setLoadError(null); void load() }} /> : <Skeleton height={360} radius={12} />) : (
                 <div className="space-y-5">
                     {/* Reach them */}
@@ -89,7 +115,7 @@ export default function LeadModal({ id, onClose, onDone }: { id: string; onClose
                             </form>
                         ) : (
                             <div className="flex flex-wrap items-center gap-2">
-                                {l.mobile && <a href={`tel:${l.mobile}`} className={action}><Phone size={16} /> {l.mobile}</a>}
+                                {l.mobile && <a href={`tel:${l.mobile}`} className={action}><Phone size={16} /> {showMobile(l.mobile)}</a>}
                                 {wa && <a href={`https://wa.me/${wa}`} target="_blank" rel="noreferrer" className={action}><MessageCircle size={16} /> WhatsApp</a>}
                                 {l.email && <a href={`mailto:${l.email}`} className="text-sm text-slate-600 break-all px-1">{l.email}</a>}
                                 {!l.mobile && !l.email && <p className="text-sm text-slate-500">They left no contact details.</p>}
@@ -117,38 +143,50 @@ export default function LeadModal({ id, onClose, onDone }: { id: string; onClose
                                 {l.assigned_to === d.me && <> <Link href={`/premium/cases/${l.case_id}`} className="font-bold text-[#0369a1] inline-flex items-center gap-1">Open the case <ArrowRight size={14} /></Link></>}</p>
                         ) : (<>
                             {l.status === 'converted' && <p className="text-sm text-amber-800">Its case was deleted. Convert it again, or set a status.</p>}
-                            <div className="flex flex-wrap gap-2" role="group" aria-label="Status">
-                                {SETTABLE_STATUSES.map(s => {
-                                    const on = date !== null ? s === 'follow_up' : l.status === s
-                                    return (
-                                        <button key={s} type="button" disabled={busy} aria-pressed={on}
-                                            onClick={() => { if (s === 'follow_up') setDate(l.follow_up_date ?? addDays(todaySgt(), 7)); else { setDate(null); if (l.status !== s) void save({ status: s }) } }}
-                                            className={`min-h-11 px-3.5 rounded-lg border text-sm font-semibold ${on ? 'bg-[#052d4a] border-[#052d4a] text-white' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'}`}>
-                                            {STATUS_LABELS[s]}{s === 'follow_up' && l.follow_up_date && date === null ? `: ${l.follow_up_date.split('-').reverse().join('/')}` : ''}
-                                        </button>
-                                    )
-                                })}
-                            </div>
-                            {date !== null && (
-                                <div className="flex flex-wrap items-center gap-2">
-                                    <input type="date" aria-label="Follow up on" className={inp} min={todaySgt()} value={date} onChange={e => setDate(e.target.value)} />
-                                    <button type="button" className="btn-primary min-h-11" disabled={busy || !date} onClick={async () => { if (await save({ status: 'follow_up', follow_up_date: date })) setDate(null) }}>Save date</button>
-                                    <button type="button" className="min-h-11 px-3 text-sm font-semibold text-slate-500" onClick={() => setDate(null)}>Cancel</button>
-                                </div>
-                            )}
-                            <div className="flex flex-wrap items-center gap-3 pt-1">
-                                <label className="text-sm text-slate-600 flex items-center gap-2">Assigned to
-                                    <select className={inp} disabled={busy} value={l.assigned_to ?? ''} onChange={e => void save({ assigned_to: e.target.value || null })}>
+                            <div className="grid sm:grid-cols-2 gap-4">
+                                <div className="min-w-0"><span className={fact}>Status</span><StatusSelect large status={l.status} name={l.name || 'this lead'} disabled={busy} onChange={s => void save({ status: s })} /></div>
+                                <label className="block"><span className={fact}>Assigned to</span>
+                                    <select className={`${inp} w-full`} disabled={busy} value={l.assigned_to ?? ''} onChange={e => void save({ assigned_to: e.target.value || null })}>
                                         <option value="">Nobody</option>
                                         {l.assigned_to && !d.people.some(p => p.id === l.assigned_to) && <option value={l.assigned_to}>Someone without access</option>}
                                         {d.people.map(p => <option key={p.id} value={p.id}>{p.id === d.me ? `${p.name} (you)` : p.name}</option>)}
                                     </select>
                                 </label>
-                                <button type="button" className="btn-primary min-h-11 ml-auto inline-flex items-center gap-2" disabled={busy} onClick={() => setConverting(true)}>Convert to case <ArrowRight size={16} /></button>
                             </div>
+                            {isOpen(l.status) && (
+                                <div><span className={fact}>Follow up on</span>
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        <input type="date" aria-label="Follow up on" className={inp} disabled={busy} min={todaySgt()} value={date ?? l.follow_up_date ?? ''} onChange={e => setDate(e.target.value)} />
+                                        {date !== null && date !== (l.follow_up_date ?? '')
+                                            ? <button type="button" className="btn-primary min-h-11" disabled={busy || !date} onClick={() => void follow(date)}>Save date</button>
+                                            : ([['Tomorrow', 1], ['In 3 days', 3], ['Next week', 7]] as const).map(([label, n]) => <button key={n} type="button" disabled={busy} onClick={() => void follow(addDays(todaySgt(), n))} className="min-h-11 px-3 rounded-lg border border-slate-200 text-sm font-semibold text-slate-600 hover:bg-slate-50">{label}</button>)}
+                                        {l.follow_up_date && <button type="button" disabled={busy} onClick={() => void follow(null)} className="min-h-11 px-2 text-sm font-semibold text-slate-500">Clear</button>}
+                                    </div>
+                                </div>
+                            )}
+                            <button type="button" className="btn-primary min-h-11 w-full justify-center" disabled={busy} onClick={() => setConverting(true)}>Convert to case <ArrowRight size={16} /></button>
                         </>)}
                         {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
                     </div>
+
+                    {/* Notes and history */}
+                    <section>
+                        <h4 className="text-sm font-bold text-[#052d4a] mb-2">Notes and history</h4>
+                        <form className="flex gap-2 mb-3" onSubmit={async e => { e.preventDefault(); if (note.trim() && await save({ note })) setNote('') }}>
+                            <input aria-label="Add a note" className={`${inp} flex-1 min-w-0`} value={note} maxLength={2000} onChange={e => setNote(e.target.value)} placeholder="e.g. No answer, try after 6pm" />
+                            <button type="submit" className="btn-primary min-h-11" disabled={busy || !note.trim()}>Add note</button>
+                        </form>
+                        {d.events.length === 0 ? <p className="text-sm text-slate-500">Nothing yet.</p> : (
+                            <ul className="space-y-2">
+                                {d.events.map(e => (
+                                    <li key={e.id} className="text-sm">
+                                        <span className={`whitespace-pre-wrap wrap-anywhere ${e.kind === 'note' ? 'text-slate-800' : 'text-slate-600'}`}>{eventText(e, nameOf)}</span>
+                                        <span className="block text-xs text-slate-400">{[e.by_name, when(e.created_at)].filter(Boolean).join(', ')}</span>
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
+                    </section>
 
                     {/* What they told us */}
                     <section>
@@ -169,25 +207,6 @@ export default function LeadModal({ id, onClose, onDone }: { id: string; onClose
                                 )
                             })}
                         </ul>
-                    </section>
-
-                    {/* Notes and history */}
-                    <section>
-                        <h4 className="text-sm font-bold text-[#052d4a] mb-2">Notes and history</h4>
-                        <form className="flex gap-2 mb-3" onSubmit={async e => { e.preventDefault(); if (note.trim() && await save({ note })) setNote('') }}>
-                            <input aria-label="Add a note" className={`${inp} flex-1 min-w-0`} value={note} maxLength={2000} onChange={e => setNote(e.target.value)} placeholder="e.g. No answer, try after 6pm" />
-                            <button type="submit" className="btn-primary min-h-11" disabled={busy || !note.trim()}>Add note</button>
-                        </form>
-                        {d.events.length === 0 ? <p className="text-sm text-slate-500">Nothing yet.</p> : (
-                            <ul className="space-y-2">
-                                {d.events.map(e => (
-                                    <li key={e.id} className="text-sm">
-                                        <span className={`whitespace-pre-wrap wrap-anywhere ${e.kind === 'note' ? 'text-slate-800' : 'text-slate-600'}`}>{eventText(e, nameOf)}</span>
-                                        <span className="block text-xs text-slate-400">{[e.by_name, when(e.created_at)].filter(Boolean).join(', ')}</span>
-                                    </li>
-                                ))}
-                            </ul>
-                        )}
                     </section>
                 </div>
             )}

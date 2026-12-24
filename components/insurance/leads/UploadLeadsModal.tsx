@@ -294,7 +294,7 @@ export default function UploadLeadsModal({ people, onClose }: { people: LeadPers
 }
 
 function Statuses({ label, value, onChange }: { label: string; value: UploadStatus; onChange: (v: UploadStatus) => void }) {
-    return <select aria-label={label} className={`${sel} w-44 shrink-0`} value={value} onChange={e => onChange(e.target.value as UploadStatus)}>{UPLOAD_STATUSES.map(s => <option key={s} value={s}>{STATUS_LABELS[s]}</option>)}</select>
+    return <select aria-label={label} className={`${sel} w-44 sm:w-60 shrink-0`} value={value} onChange={e => onChange(e.target.value as UploadStatus)}>{UPLOAD_STATUSES.map(s => <option key={s} value={s}>{STATUS_LABELS[s]}</option>)}</select>
 }
 
 function Line({ label, value, note, strong }: { label: string; value: number; note?: string; strong?: boolean }) {

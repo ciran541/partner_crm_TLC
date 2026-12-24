@@ -58,7 +58,6 @@ const id = z.string().uuid()
 const actions = z.discriminatedUnion('action', [
     z.object({ action: z.literal('add_person'), email: z.string().trim().min(1, 'Enter an email') }),
     z.object({ action: z.literal('remove_person'), userId: id }),
-    z.object({ action: z.literal('set_alerts'), userId: id, on: z.boolean() }),
     z.object({ action: z.literal('set_lead_source'), id, leadSource: z.string() }),
     z.object({ action: z.literal('remove_source'), id }),
     z.object({ action: z.literal('new_key') }),
@@ -98,11 +97,6 @@ export async function POST(request: Request) {
             if (freed == null) return no('They no longer have access.', 404)
             await log({ 'Access removed from': account ? `${account.name} (${account.email})` : b.userId, 'Leads now unassigned': freed }, b.userId)
             return NextResponse.json({ ok: true, freed })
-        }
-        case 'set_alerts': {
-            const { data, error } = await db.from('feature_access').update({ email_alerts: b.on }).eq('user_id', b.userId).eq('org_id', orgId).eq('feature', 'lead_inbox').select('user_id')
-            if (error) return failed(error)
-            return data?.length ? NextResponse.json({ ok: true }) : no('They no longer have access.', 404)
         }
         case 'set_lead_source': {
             const { settings } = await loadOrgSettings(orgId)

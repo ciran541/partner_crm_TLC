@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { leadPrefill } from '@/lib/leads/prefill'
 import { validateIntake } from '@/lib/insurance/caseIntake'
-import { leadAlertContent } from '@/lib/leads/alertEmail'
 import { keyFrom, newKey } from '@/lib/leads/keys'
 import { guessLeadSource } from '@/lib/leads/sources'
 import { LEAD_SOURCES } from '@/lib/insurance/leadSources'
@@ -49,20 +48,6 @@ it('guesses the lead source of a new webhook source', () => {
     expect(['Refinance calculator', 'Metal roof form', 'No source given'].map(g)).toEqual(['website_search', 'website_search', 'website_search'])
     expect(g(all.find(s => s.value === 'referral')!.label)).toBe('referral')
     expect(guessLeadSource('Refi form', all.map(s => ({ ...s, active: s.value !== 'website_search' })))).toBe('others')
-})
-
-describe('new-lead email', () => {
-    const a = { leadId: 'L1', name: '<b>Tan</b>\nBcc: x', mobile: '+6591234567', email: null, sourceName: 'Refi form', kind: 'new' as const, assignedName: null }
-    it('never lets a form inject HTML or a header', () => {
-        const m = leadAlertContent(a, 'https://hub.test')
-        expect(m.subject).toBe('New lead: <b>Tan</b> Bcc: x (Refi form)')
-        expect(m.html).not.toContain('<b>Tan')
-        expect(m.html).toContain('href="tel:+6591234567"')
-        expect(m.text).toContain('https://hub.test/premium/leads?id=L1')
-    })
-    it('says when it is an existing client', () => {
-        expect(leadAlertContent({ ...a, name: null, kind: 'client' }, '').subject).toBe('Existing client enquired again: +6591234567 (Refi form)')
-    })
 })
 
 it('a zero share is not the same as no share yet', () => {

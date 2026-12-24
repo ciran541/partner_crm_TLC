@@ -9,7 +9,7 @@
 
 import { applyMapping, guessMapping, type MatchField } from '@/lib/insurance/columnMatch'
 import { validateIntake, type CaseIntake, type RawIntake } from '@/lib/insurance/caseIntake'
-import type { LeadEnquiry } from '@/lib/leads/leads'
+import type { LeadAnswer, LeadEnquiry } from '@/lib/leads/leads'
 
 /** Set by HUB or already known from the lead itself, never from an answer. */
 const NOT_FROM_ANSWERS: MatchField[] = [
@@ -73,4 +73,16 @@ export function leadPrefill(
     out.lead_source = lead.lead_source ?? ''
     out.remarks = enquiryRemarks(enquiries)
     return out
+}
+
+/** One line for the list: what they want, how much, with which bank. Only what HUB read for certain. */
+export function leadWants(source: string, answers: LeadAnswer[]): string | null {
+    const p = leadPrefill({ name: null, mobile: null, email: null, lead_source: null }, [{ id: '', source_name: source, contact: {}, answers, received_at: '2020-01-01T00:00:00Z' }])
+    const money = Number(p.loan_amount || p.property_value)
+    return [
+        p.case_type === 'Decouple' ? 'Decoupling' : p.case_type,
+        p.property_type,
+        money ? `$${money.toLocaleString('en-SG')}${p.loan_amount ? '' : ' property'}` : null,
+        p.current_bank,
+    ].filter(Boolean).join(' · ') || null
 }

@@ -34,7 +34,6 @@ export async function requireLeadInbox(): Promise<Guard> {
 
 export interface LeadAccount {
     user_id: string; name: string; email: string; active: boolean; has_access: boolean
-    email_alerts: boolean; granted_at: string | null; granted_by_name: string | null
 }
 
 /** The company's active Premium accounts plus anyone with access. Emails included: server only. */

@@ -1,6 +1,7 @@
 import ExcelJS from 'exceljs'
 import { describe, expect, it } from 'vitest'
 import { SHEETS } from './sheets.fixture'
+import { SETTABLE_STATUSES } from '@/lib/leads/leads'
 import { buildRows, guessRoles, guessStatus, roleProblems, sheetDateOrder, statusWords, suggestSource, type LeadCell } from '@/lib/leads/upload'
 import { dateOrder, readClock, readWhen } from '@/lib/leads/when'
 import { leadPrefill } from '@/lib/leads/prefill'
@@ -52,8 +53,8 @@ describe('rows', () => {
     const headers = ['Status', 'Timestamp', 'Name', 'Email', 'Mobile', 'Loan']
     const build = (rows: LeadCell[][], o = {}) => { const roles = guessRoles(headers, rows); return buildRows(headers, rows, rows.map((_, i) => i + 2), roles, { ...opts, ...o }, NOW) }
     it('newest first, so the latest row gives the status', () => {
-        const b = build([['Called', '2024-01-01', 'Old', null, '91234567', 1], ['Not keen', '2025-01-01', 'New', null, '+65 9123 4567', 2]], { statuses: { called: 'contacted', 'not keen': 'not_interested' } })
-        expect(b.rows.map(r => [r.name, r.status])).toEqual([['New', 'not_interested'], ['Old', 'contacted']])
+        const b = build([['Called', '2024-01-01', 'Old', null, '91234567', 1], ['Not keen', '2025-01-01', 'New', null, '+65 9123 4567', 2]], { statuses: { called: 'contacted', 'not keen': 'lost_not_interested' } })
+        expect(b.rows.map(r => [r.name, r.status])).toEqual([['New', 'lost_not_interested'], ['Old', 'contacted']])
         expect(b.people).toEqual([{ k: '91234567', e: null }])
         expect(b.rows[0].answers).toEqual([{ label: 'Status', value: 'Not keen' }, { label: 'Loan', value: '2' }])
     })
@@ -87,7 +88,10 @@ describe('rows', () => {
 
 it('status words', () => {
     expect(['Called', 'No answer', 'NOT INTERESTED', 'Not keen', 'Wrong number', 'New', 'Not called', 'Interested', 'Closed', 'xyz'].map(guessStatus))
-        .toEqual(['contacted', 'contacted', 'not_interested', 'not_interested', 'junk', 'new', 'new', 'contacted', null, null])
+        .toEqual(['contacted', 'contacted', 'lost_not_interested', 'lost_not_interested', 'lost_uncontactable', 'new', 'new', 'contacted', null, null])
+    // TLC's own dropdown, word for word (their sheet spells Competitor "Compeitor").
+    expect(['NEW', 'ASSIGNED', 'CONTACTED', 'REFERRED', 'CLOSED WON', 'CLOSED LOST - Reprice', 'CLOSED LOST - Not Interested', 'CLOSED LOST - Not Eligible', 'CLOSED LOST - Compeitor', 'CLOSED LOST - Uncontactable', 'Fake', 'Not Qualified', 'Did not send enquiry', 'Duplicate'].map(guessStatus))
+        .toEqual(SETTABLE_STATUSES)
 })
 it('suggests the source from the file or tab', () => {
     expect(suggestSource('Website leads - Decoupling calculator.csv', undefined)).toBe('Decoupling calculator')

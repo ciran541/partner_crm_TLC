@@ -12,21 +12,60 @@
  * Pure: no React, no network.
  */
 
-export const LEAD_STATUSES = ['new', 'contacted', 'follow_up', 'converted', 'not_interested', 'junk'] as const
-export type LeadStatus = (typeof LEAD_STATUSES)[number]
+/** TLC's own statuses (2026-12-24). The database allows exactly these (20261230000000_lead_crm.sql). */
+export const STATUS_LABELS = {
+    new: 'New',
+    assigned: 'Assigned',
+    contacted: 'Contacted',
+    referred: 'Referred',
+    converted: 'Converted to case',
+    closed_won: 'Closed Won',
+    lost_reprice: 'Closed Lost - Reprice',
+    lost_not_interested: 'Closed Lost - Not Interested',
+    lost_not_eligible: 'Closed Lost - Not Eligible',
+    lost_competitor: 'Closed Lost - Competitor',
+    lost_uncontactable: 'Closed Lost - Uncontactable',
+    fake: 'Fake',
+    not_qualified: 'Not Qualified',
+    did_not_enquire: 'Did not send enquiry',
+    duplicate: 'Duplicate',
+} as const
+export type LeadStatus = keyof typeof STATUS_LABELS
+export const LEAD_STATUSES = Object.keys(STATUS_LABELS) as LeadStatus[]
 /** What a person can set by hand; 'converted' only happens by creating the case. */
-export const SETTABLE_STATUSES = ['new', 'contacted', 'follow_up', 'not_interested', 'junk'] as const satisfies readonly LeadStatus[]
+export type SettableStatus = Exclude<LeadStatus, 'converted'>
+export const SETTABLE_STATUSES = LEAD_STATUSES.filter((s): s is SettableStatus => s !== 'converted')
+/** Still being worked: may have a follow-up date. Same as lead_is_open() in SQL. */
+export const OPEN_STATUSES: readonly LeadStatus[] = ['new', 'assigned', 'contacted', 'referred']
+export const isOpen = (s: LeadStatus) => OPEN_STATUSES.includes(s)
 
-export const STATUS_LABELS: Record<LeadStatus, string> = {
-    new: 'New', contacted: 'Contacted', follow_up: 'Follow up later',
-    converted: 'Converted', not_interested: 'Not interested', junk: 'Junk',
+/** Views across the top of the list. No `statuses` = not about the status. */
+export const LEAD_VIEWS = [
+    { key: 'all', label: 'All' },
+    { key: 'new', label: 'New', statuses: ['new'] },
+    { key: 'progress', label: 'In progress', statuses: ['assigned', 'contacted', 'referred'] },
+    { key: 'follow_up', label: 'Follow-up' },
+    { key: 'won', label: 'Won', statuses: ['converted', 'closed_won'] },
+    { key: 'lost', label: 'Closed Lost', statuses: ['lost_reprice', 'lost_not_interested', 'lost_not_eligible', 'lost_competitor', 'lost_uncontactable'] },
+    { key: 'invalid', label: 'Not valid', statuses: ['fake', 'not_qualified', 'did_not_enquire', 'duplicate'] },
+] as const satisfies readonly { key: string; label: string; statuses?: readonly LeadStatus[] }[]
+export type LeadView = (typeof LEAD_VIEWS)[number]['key']
+export const viewStatuses = (v: LeadView): readonly LeadStatus[] | undefined => {
+    const x = LEAD_VIEWS.find(y => y.key === v)
+    return x && 'statuses' in x ? x.statuses : undefined
+}
+/** Pill colour, by where the lead stands. */
+export function statusTone(s: LeadStatus): 'new' | 'progress' | 'won' | 'lost' | 'invalid' {
+    if (s === 'new') return 'new'
+    return (['progress', 'won', 'lost'] as const).find(v => viewStatuses(v)!.includes(s)) ?? 'invalid'
 }
 
-export const LEAD_TABS = ['new', 'contacted', 'follow_up', 'converted', 'closed', 'all'] as const
-export type LeadTab = (typeof LEAD_TABS)[number]
-export const TAB_LABELS: Record<LeadTab, string> = {
-    new: 'New', contacted: 'Contacted', follow_up: 'Follow up', converted: 'Converted', closed: 'Closed', all: 'All',
-}
+/** "+6591234567" → "+65 9123 4567"; anything else as it is. */
+export const showMobile = (m: string) => m.replace(/^(\+?65)?([3689]\d{3})(\d{4})$/, (_x, c, a, b) => `${c ? '+65 ' : ''}${a} ${b}`)
+
+export const SORTS = { recent: 'Newest first', oldest: 'Oldest first', follow_up: 'Follow-up date' } as const
+export type LeadSort = keyof typeof SORTS
+export const PERIODS = { 7: 'Last 7 days', 30: 'Last 30 days', 90: 'Last 90 days', 365: 'Last 12 months' } as const
 
 export interface LeadRow {
     id: string
@@ -41,13 +80,30 @@ export interface LeadRow {
     last_enquiry_at: string
     case_id: string | null
     source_name: string | null
+    /** Its case's stage today, once converted. */
+    case_stage: string | null
+    /** What they want, in a few words: "Refinancing · $400,000 · DBS". */
+    wants: string | null
     /** The mobile is on a case HUB already has (any agent, any plan). */
     is_client: boolean
 }
 
-export interface LeadCounts { new: number; contacted: number; follow_up: number; due: number; converted: number; closed: number; all: number }
+export interface LeadCounts {
+    status: Partial<Record<LeadStatus, number>>
+    /** Converted clients who enquired again and nobody opened yet: listed under New. */
+    returning: number
+    follow_up: number
+    due: number
+    all: number
+}
+/** How many leads a view holds. */
+export function viewCount(c: LeadCounts, v: LeadView): number {
+    if (v === 'all') return c.all
+    if (v === 'follow_up') return c.follow_up
+    return (viewStatuses(v) ?? []).reduce((n, s) => n + (c.status[s] ?? 0), v === 'new' ? c.returning : 0)
+}
 export interface LeadPerson { id: string; name: string }
-export interface LeadListMeta { counts: LeadCounts; people: LeadPerson[]; me: string }
+export interface LeadListMeta { counts: LeadCounts; sources: { name: string; count: number }[]; people: LeadPerson[]; me: string }
 
 export interface LeadAnswer { label: string; value: string }
 export interface LeadEnquiry {
@@ -57,12 +113,12 @@ export interface LeadEnquiry {
     answers: LeadAnswer[]
     received_at: string
 }
-export type LeadEventKind = 'note' | 'status' | 'assigned' | 'details' | 'returned' | 'converted'
+export type LeadEventKind = 'note' | 'status' | 'assigned' | 'details' | 'returned' | 'converted' | 'follow_up'
 export interface LeadEvent { id: number; kind: LeadEventKind; detail: Record<string, unknown>; by_user: string | null; by_name: string | null; created_at: string }
 export interface LeadMatch { client_name: string | null; agent: string | null; plan: 'premium' | 'property'; status: string; owner: string; id: string }
 
 export interface LeadDetail {
-    lead: LeadRow & { first_enquiry_at: string; lead_source: string | null }
+    lead: Omit<LeadRow, 'wants' | 'case_stage' | 'source_name' | 'is_client'> & { first_enquiry_at: string; lead_source: string | null }
     enquiries: LeadEnquiry[]
     events: LeadEvent[]
     matches: LeadMatch[]
@@ -101,6 +157,10 @@ export function timeAgo(iso: string, now: number = Date.now()): string {
     return new Date(iso).toLocaleDateString('en-SG', { timeZone: 'Asia/Singapore', day: 'numeric', month: 'short', year: 'numeric' })
 }
 
+/** Statuses used before 2026-12-24, still in old history lines. */
+const OLD_LABELS: Record<string, string> = { follow_up: 'Follow up later', not_interested: 'Not interested', junk: 'Junk' }
+const statusText = (v: unknown) => STATUS_LABELS[v as LeadStatus] ?? OLD_LABELS[str(v)] ?? str(v)
+const dmy = (v: unknown) => str(v).split('-').reverse().join('/')
 const str = (v: unknown) => (typeof v === 'string' ? v : '')
 
 /** One history line in plain words. */
@@ -109,14 +169,11 @@ export function eventText(e: Pick<LeadEvent, 'kind' | 'detail'>, nameOf: (id: st
     const who = (v: unknown) => (typeof v === 'string' && v ? nameOf(v) : 'nobody')
     switch (e.kind) {
         case 'note': return str(d.text)
-        case 'status': {
-            const to = STATUS_LABELS[d.to as LeadStatus] ?? str(d.to)
-            return d.to === 'follow_up' && d.follow_up_date
-                ? `${to}: ${str(d.follow_up_date).split('-').reverse().join('/')}` : `Marked ${to}`
-        }
+        case 'status': return `Status changed to ${statusText(d.to)}${d.follow_up_date ? `, follow up ${dmy(d.follow_up_date)}` : ''}`
+        case 'follow_up': return d.to ? `Follow up on ${dmy(d.to)}` : 'Follow-up date removed'
         case 'assigned': return `Assigned to ${who(d.to)}`
         case 'details': return `Changed the ${(Array.isArray(d.fields) ? d.fields : []).join(', ')}`
-        case 'returned': return `Enquired again (was ${STATUS_LABELS[d.from as LeadStatus] ?? str(d.from)})`
+        case 'returned': return `Enquired again (was ${statusText(d.from)})`
         case 'converted': return `Converted to a case for ${who(d.to)}`
     }
 }

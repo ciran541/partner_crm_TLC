@@ -6,7 +6,7 @@ import { refreshMenu } from '@/lib/shared/menuExtras'
 
 /** The inbox's lists, one per tab + filter. */
 export const leadStore = createListStore({
-    pageSize: 25,
+    pageSize: 50,
     staleMs: 30_000,   // shared by several people, and new leads are urgent
     fetchJson: async url => {
         const res = await fetch(url)

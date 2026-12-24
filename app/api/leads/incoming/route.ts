@@ -1,4 +1,4 @@
-import { NextResponse, after } from 'next/server'
+import { NextResponse } from 'next/server'
 import * as Sentry from '@sentry/nextjs'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { checkWindow } from '@/lib/rateLimit'
@@ -6,7 +6,6 @@ import { keyFrom } from '@/lib/leads/keys'
 import { MAX_BODY_BYTES, parseLead } from '@/lib/leads/payload'
 import { NO_SOURCE, guessLeadSource } from '@/lib/leads/sources'
 import { loadOrgSettings } from '@/lib/settings/server'
-import { sendLeadAlert } from '@/lib/leads/sendLeadAlert'
 
 export const maxDuration = 30
 
@@ -56,9 +55,8 @@ export async function POST(request: Request) {
     })
     if (error) return notSaved('save', error.message)
 
-    const saved = data as { lead_id: string; is_new: boolean; duplicate: boolean }
-    if (!saved.duplicate) after(() => sendLeadAlert(orgId, saved.lead_id, conn.name, saved.is_new))
-    return NextResponse.json({ ok: true, duplicate: saved.duplicate }, { status: saved.duplicate ? 200 : 201 })
+    const { duplicate } = data as { duplicate: boolean }
+    return NextResponse.json({ ok: true, duplicate }, { status: duplicate ? 200 : 201 })
 }
 
 function notSaved(where: string, message: string) {

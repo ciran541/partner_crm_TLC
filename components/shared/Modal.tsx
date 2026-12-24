@@ -9,6 +9,10 @@ interface ModalProps {
     onClose: () => void
     /** Width. Default 'md' (forms with a few fields); 'lg'/'xl' for wide forms and tables. */
     size?: 'md' | 'lg' | 'xl'
+    /** 'right' = a panel on the right edge at full height (full width on a phone). */
+    side?: 'center' | 'right'
+    /** Extra buttons in the title bar, before Close. */
+    actions?: ReactNode
 }
 
 const SIZE = { md: 'max-w-md', lg: 'max-w-2xl', xl: 'max-w-5xl' } as const
@@ -19,9 +23,14 @@ const FOCUSABLE = 'a[href], button:not([disabled]), textarea, input, select, [ta
  * Shared Modal component.
  * Extracted from /dashboard/users/page.tsx for reuse across admin and property domains.
  */
-export default function Modal({ title, children, onClose, size = 'md' }: ModalProps) {
+export default function Modal({ title, children, onClose, size = 'md', side = 'center', actions }: ModalProps) {
     const dialogRef = useRef<HTMLDivElement>(null)
     const titleId = useId()
+    // Read through a ref: a caller's new onClose on every render must not re-run the
+    // effect below, which would pull the focus out of the box being typed in.
+    const close = useRef(onClose)
+    useEffect(() => { close.current = onClose })
+    const panel = side === 'right'
 
     useEffect(() => {
         const previouslyFocused = document.activeElement as HTMLElement | null
@@ -31,7 +40,7 @@ export default function Modal({ title, children, onClose, size = 'md' }: ModalPr
 
         const onKeyDown = (e: KeyboardEvent) => {
             if (e.key === 'Escape') {
-                onClose()
+                close.current()
                 return
             }
             if (e.key !== 'Tab' || !dialog) return
@@ -55,19 +64,21 @@ export default function Modal({ title, children, onClose, size = 'md' }: ModalPr
             document.removeEventListener('keydown', onKeyDown)
             previouslyFocused?.focus()
         }
-    }, [onClose])
+    }, [])
 
     return (
-        <div className="fixed inset-0 z-100 bg-[#052d4a]/40 backdrop-blur-sm flex items-center justify-center p-4">
+        <div className={`fixed inset-0 z-100 bg-[#052d4a]/40 flex ${panel ? 'justify-end' : 'backdrop-blur-sm items-center justify-center p-4'}`}
+            onMouseDown={panel ? e => { if (e.target === e.currentTarget) onClose() } : undefined}>
             <div
                 ref={dialogRef}
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby={titleId}
-                className={`bg-white rounded-2xl shadow-2xl w-full ${SIZE[size]} overflow-hidden max-h-[92vh] flex flex-col`}
+                className={`bg-white shadow-2xl w-full ${SIZE[size]} overflow-hidden flex flex-col ${panel ? 'h-full' : 'rounded-2xl max-h-[92vh]'}`}
             >
-                <div className="px-6 py-4 border-b border-slate-100 flex justify-between items-center bg-slate-50/50 shrink-0">
-                    <h3 id={titleId} className="text-lg font-bold text-[#052d4a]">{title}</h3>
+                <div className="px-6 py-4 border-b border-slate-100 flex justify-between items-center gap-3 bg-slate-50/50 shrink-0">
+                    <h3 id={titleId} className="text-lg font-bold text-[#052d4a] flex-1 min-w-0 wrap-anywhere">{title}</h3>
+                    {actions}
                     <button
                         onClick={onClose}
                         aria-label="Close dialog"

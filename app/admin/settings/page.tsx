@@ -44,7 +44,7 @@ const SECTIONS: { key: SectionKey; label: string; icon: typeof Settings; title: 
     { key: 'submission', label: 'Bank submissions', icon: ClipboardCheck, title: 'Bank submissions', description: 'How each bank takes applications. Once an agent picks a package from a Digital bank, the steps below replace the usual next steps in the workflow.', keys: ['submission'] },
     { key: 'rates', label: 'Rates', icon: Percent, title: 'Rates', description: 'Warnings agents see on the Rates page and Step 4.', keys: ['soraStaleAfterDays'] },
     { key: 'banks', label: 'Banks', icon: Landmark, title: 'Banks', description: 'Every bank dropdown in HUB (both plans) uses this list, in this order. Changes here save straight away.', keys: [] },
-    { key: 'leads', label: 'Lead Inbox', icon: Inbox, title: 'Lead Inbox', description: 'A private inbox for the company’s own leads. Only the people below can see that it exists. Changes here save straight away.', keys: [] },
+    { key: 'leads', label: 'Lead Inbox', icon: Inbox, title: 'Lead Inbox', description: 'The company’s own leads from its website and ads. Changes here save straight away.', keys: [] },
 ]
 
 const SAMPLE = { to: '', clientName: 'Tan Wei Ming', agentName: 'Mary Lim', agentMobile: '9123 4567', agentEmail: 'mary@example.com', bank: 'DBS', lockInEnd: '2027-03-31' }
@@ -222,7 +222,7 @@ function SettingsScreen({ loaded }: { loaded: Loaded }) {
                         )
                     })}
                 </ul>
-                {updatedAt && <p className="hidden lg:block text-xs text-slate-400 px-3 mt-4">Last changed {when(updatedAt)}.<br />The Audit Log shows who changed what.</p>}
+                {updatedAt && !INSTANT.includes(section) && <p className="hidden lg:block text-xs text-slate-400 px-3 mt-4">Last changed {when(updatedAt)}.<br />The Audit Log shows who changed what.</p>}
             </nav>
 
             <section className="card overflow-hidden" aria-labelledby="settings-section-title">

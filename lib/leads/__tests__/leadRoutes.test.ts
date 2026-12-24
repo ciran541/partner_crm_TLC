@@ -1,12 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const m = vi.hoisted(() => ({ user: vi.fn(), access: vi.fn(), conn: vi.fn(), rpc: vi.fn(), window: vi.fn(), alert: vi.fn(), after: [] as (() => unknown)[] }))
-vi.mock('next/server', async orig => ({ ...(await orig<typeof import('next/server')>()), after: (f: () => unknown) => { m.after.push(f) } }))
+const m = vi.hoisted(() => ({ user: vi.fn(), access: vi.fn(), conn: vi.fn(), rpc: vi.fn(), window: vi.fn() }))
 vi.mock('@sentry/nextjs', () => ({ captureMessage: vi.fn() }))
 vi.mock('@/lib/auth/getUser', () => ({ getServerUser: m.user }))
 vi.mock('@/lib/rateLimit', () => ({ checkWindow: m.window }))
 vi.mock('@/lib/settings/server', async orig => ({ ...(await orig<typeof import('@/lib/settings/server')>()), loadOrgSettings: async () => ({ settings: (await import('@/lib/settings/schema')).DEFAULT_SETTINGS }) }))
-vi.mock('@/lib/leads/sendLeadAlert', () => ({ sendLeadAlert: m.alert }))
 vi.mock('@/lib/supabase/admin', () => ({
     createAdminClient: () => ({
         rpc: m.rpc,
@@ -16,6 +14,7 @@ vi.mock('@/lib/supabase/admin', () => ({
 import { POST as incoming } from '@/app/api/leads/incoming/route'
 import { GET as list, POST as add } from '@/app/api/insurance/leads/route'
 import { GET as one, PATCH as patch } from '@/app/api/insurance/leads/[id]/route'
+import { POST as bulk } from '@/app/api/insurance/leads/bulk/route'
 import { POST as convert } from '@/app/api/insurance/leads/[id]/convert/route'
 import { GET as uploads, POST as upload } from '@/app/api/insurance/leads/upload/route'
 import { POST as readFile } from '@/app/api/insurance/leads/upload/read/route'
@@ -30,7 +29,7 @@ const answer = (ingest: unknown) => m.rpc.mockImplementation(async (fn: string) 
 const ingested = () => m.rpc.mock.calls.find(c => c[0] === 'lead_ingest')?.[1]
 
 beforeEach(() => {
-    vi.resetAllMocks(); m.after.length = 0
+    vi.resetAllMocks()
     vi.spyOn(console, 'error').mockImplementation(() => {})
     m.conn.mockResolvedValue({ data: { org_id: 'o' } }); m.window.mockResolvedValue(null)
     answer({ data: { lead_id: 'l', is_new: true, duplicate: false } })
@@ -38,12 +37,10 @@ beforeEach(() => {
 })
 
 describe('webhook', () => {
-    it('saves a lead and alerts after answering', async () => {
+    it('saves a lead', async () => {
         expect((await incoming(post(JSON.stringify({ source: 'Refi form', name: 'Tan', mobile: '91234567' })))).status).toBe(201)
         expect(m.rpc).toHaveBeenCalledWith('lead_connection_for', { p_org: 'o', p_name: 'Refi form', p_lead_source: 'website_search' })
         expect(m.rpc).toHaveBeenCalledWith('lead_ingest', expect.objectContaining({ p_org: 'o', p_connection: 'c', p_lead: expect.objectContaining({ mobile_key: '91234567', source_name: 'Refi form' }) }))
-        expect(m.alert).not.toHaveBeenCalled()
-        m.after.forEach(f => f()); expect(m.alert).toHaveBeenCalledWith('o', 'l', 'Refi form', true)
     })
     it('reads form-encoded bodies, keeping every ticked box', async () => {
         await incoming(post('name=Tan&mobile=91234567&needs=Refi&needs=Equity', { 'Content-Type': 'application/x-www-form-urlencoded' }))
@@ -53,10 +50,9 @@ describe('webhook', () => {
         expect((await incoming(post(JSON.stringify({ name: 'Tan' })))).status).toBe(201)
         expect(m.rpc.mock.calls[0][1].p_name).toBe('No source given')
     })
-    it('a retry is accepted without a second email', async () => {
+    it('a retry is accepted', async () => {
         answer({ data: { lead_id: 'l', is_new: false, duplicate: true } })
         expect((await incoming(post(JSON.stringify({ name: 'Tan' })))).status).toBe(200)
-        expect(m.after).toHaveLength(0)
     })
     it.each([
         ['no key', () => incoming(post('{}', { 'X-Hub-Key': '' })), 401],
@@ -79,7 +75,7 @@ describe('webhook', () => {
 
 describe('who can see leads', () => {
     const ctx = { params: Promise.resolve({ id: ID }) }
-    const calls = () => [list(new Request('http://x/api')), add(post('{}')), one(new Request('http://x'), ctx), patch(post('{}'), ctx), convert(post('{}'), ctx), uploads(), upload(post('{}')), readFile(post('{}'))]
+    const calls = () => [list(new Request('http://x/api')), add(post('{}')), one(new Request('http://x'), ctx), patch(post('{}'), ctx), convert(post('{}'), ctx), bulk(post('{}')), uploads(), upload(post('{}')), readFile(post('{}'))]
     const as = (role: string, app_type: string) => m.user.mockResolvedValue({ user: { id: 'u' }, profile: { role, app_type } })
 
     it.each([['agent', 'insurance'], ['agent', 'property'], ['super_admin', 'insurance']])('%s (%s) without access gets "not found" everywhere', async (role, app) => {
@@ -104,7 +100,7 @@ describe('who can see leads', () => {
         expect(await (await menu()).json()).toEqual({ items: [] })
     })
     it('with access, the menu shows Leads with new + due', async () => {
-        as('agent', 'insurance'); m.access.mockResolvedValue({ data: { user_id: 'u' } }); m.rpc.mockResolvedValue({ data: { new: 3, due: 2 } })
+        as('agent', 'insurance'); m.access.mockResolvedValue({ data: { user_id: 'u' } }); m.rpc.mockResolvedValue({ data: { status: { new: 2, contacted: 7 }, returning: 1, follow_up: 4, due: 2, all: 10 } })
         expect(await (await menu()).json()).toEqual({ items: [{ name: 'Leads', href: '/premium/leads', icon: 'inbox', badge: 5 }] })
     })
     it('uploaded rows are checked again on the server, which works out the mobile key itself', async () => {
@@ -122,9 +118,32 @@ describe('who can see leads', () => {
         expect(await send({ org_id: 'x' })).toBe(400)
         expect(await send({ status: 'converted' })).toBe(400)
         expect(await send({ status: 'follow_up' })).toBe(400)
-        expect(await send({ status: 'follow_up', follow_up_date: '2020-01-01' })).toBe(400)
+        expect(await send({ follow_up_date: '2020-01-01' })).toBe(400)
+        expect(await send({ follow_up_date: '' })).toBe(400)
         expect(m.rpc).not.toHaveBeenCalled()
         expect(await send({ status: 'contacted', note: 'Called' })).toBe(200)
         expect(m.rpc).toHaveBeenCalledWith('lead_update', expect.objectContaining({ p_actor: 'u', p_changes: { status: 'contacted' }, p_note: 'Called' }))
+        expect(await send({ follow_up_date: null })).toBe(200)
+        expect(m.rpc).toHaveBeenLastCalledWith('lead_update', expect.objectContaining({ p_changes: { follow_up_date: null } }))
+    })
+    it('the list passes its filters on, and sends a short line instead of the answers', async () => {
+        as('agent', 'insurance'); m.access.mockResolvedValue({ data: { user_id: 'u' } })
+        m.rpc.mockImplementation(async (fn: string) => fn === 'lead_list'
+            ? { data: { rows: [{ id: ID, source_name: 'Meta', answers: [{ label: 'Service Required', value: 'Refinancing' }, { label: 'Loan Amount', value: '$400,000' }] }], next_cursor: null, total: 1 } }
+            : { data: fn === 'lead_source_counts' ? [{ name: 'Meta', count: 1 }] : { status: {}, returning: 0, follow_up: 0, due: 0, all: 1 } })
+        const get = (q: string) => list(new Request(`http://x/api?cursor=1|${ID}&${q}`))
+        for (const q of ['view=x', 'view=new&status=fake', 'assigned=x', 'days=5', 'sort=toString']) expect((await get(q)).status).toBe(400)
+        expect(m.rpc).not.toHaveBeenCalled()
+        const r = await (await get(`view=lost&status=lost_reprice&source=META&assigned=none&search=tan&sort=oldest`)).json()
+        expect(m.rpc).toHaveBeenCalledWith('lead_list', expect.objectContaining({ p_filter: { statuses: ['lost_reprice'], sources: ['meta'], assigned: 'none', search: 'tan' }, p_sort: 'oldest' }))
+        expect(r.rows[0]).toEqual({ id: ID, source_name: 'Meta', wants: 'Refinancing · $400,000' })
+    })
+    it('many leads change together, never to "converted"', async () => {
+        as('agent', 'insurance'); m.access.mockResolvedValue({ data: { user_id: 'u' } }); m.rpc.mockResolvedValue({ data: { done: 1, skipped: 0 } })
+        const send = (b: unknown) => bulk(post(JSON.stringify(b))).then(r => r.status)
+        for (const b of [{ ids: [ID] }, { ids: [], status: 'fake' }, { ids: [ID], status: 'converted' }, { ids: Array(201).fill(ID), status: 'fake' }]) expect(await send(b)).toBe(400)
+        expect(m.rpc).not.toHaveBeenCalled()
+        expect(await send({ ids: [ID, ID], status: 'fake' })).toBe(200)
+        expect(m.rpc).toHaveBeenCalledWith('lead_bulk_update', expect.objectContaining({ p_leads: [ID], p_actor: 'u', p_changes: { status: 'fake' } }))
     })
 })

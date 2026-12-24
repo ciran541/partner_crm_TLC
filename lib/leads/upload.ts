@@ -11,7 +11,7 @@
 import { normaliseHeader } from '@/lib/insurance/columnMatch'
 import { normaliseMobile } from '@/lib/insurance/caseIntake'
 import { EMAIL_RE, FIELD_NAMES, MAX_ANSWERS, VALUE_MAX, pretty } from '@/lib/leads/payload'
-import { leadMobileKey, type LeadAnswer, type LeadStatus } from '@/lib/leads/leads'
+import { SETTABLE_STATUSES, STATUS_LABELS, leadMobileKey, type LeadAnswer, type SettableStatus } from '@/lib/leads/leads'
 import { believable, dateOrder, ONE_DAY, readClock, readWhen, type DateOrder } from '@/lib/leads/when'
 
 export type LeadCell = string | number | null
@@ -26,9 +26,9 @@ export const ROLE_LABELS: Record<Role, string> = {
     date: 'Enquiry date', time: 'Enquiry time', status: 'Status', answer: 'Keep as an answer', skip: 'Leave out',
 }
 
-/** What an old lead can become. 'follow_up' needs a date and 'converted' a case, so neither. */
-export const UPLOAD_STATUSES = ['new', 'contacted', 'not_interested', 'junk'] as const satisfies readonly LeadStatus[]
-export type UploadStatus = (typeof UPLOAD_STATUSES)[number]
+/** What an old lead can become: anything but a case. */
+export const UPLOAD_STATUSES = SETTABLE_STATUSES
+export type UploadStatus = SettableStatus
 
 const HEADINGS: [Role, string[]][] = [
     ['name', FIELD_NAMES.name], ['first_name', FIELD_NAMES.first], ['last_name', FIELD_NAMES.last],
@@ -86,10 +86,20 @@ export const MAX_STATUS_WORDS = 40
 
 /** First guess of what a status word means; null = follow the "no status" choice. The person confirms each one. */
 export function guessStatus(word: string): UploadStatus | null {
-    const w = ` ${normaliseHeader(word)} `
+    const plain = normaliseHeader(word).replace('compeitor', 'competitor')
+    const same = SETTABLE_STATUSES.find(s => normaliseHeader(STATUS_LABELS[s]) === plain)
+    if (same) return same
+    const w = ` ${plain} `
     const has = (...xs: string[]) => xs.some(x => w.includes(` ${x} `))
-    if (has('junk', 'spam', 'test', 'testing', 'fake', 'invalid', 'wrong number', 'duplicate', 'dup')) return 'junk'
-    if (has('not interested', 'not keen', 'no interest', 'rejected', 'lost', 'closed lost', 'drop', 'dropped', 'unsubscribe', 'do not call')) return 'not_interested'
+    if (has('duplicate', 'dup')) return 'duplicate'
+    if (has('junk', 'spam', 'test', 'testing', 'fake', 'invalid')) return 'fake'
+    if (has('not qualified', 'unqualified')) return 'not_qualified'
+    if (has('not eligible', 'ineligible')) return 'lost_not_eligible'
+    if (has('reprice', 'repriced', 'repricing')) return 'lost_reprice'
+    if (has('competitor')) return 'lost_competitor'
+    if (has('uncontactable', 'unreachable', 'wrong number')) return 'lost_uncontactable'
+    if (has('not interested', 'not keen', 'no interest', 'rejected', 'lost', 'drop', 'dropped', 'unsubscribe', 'do not call')) return 'lost_not_interested'
+    if (has('won', 'disbursed')) return 'closed_won'
     if (has('new', 'pending', 'not called', 'not contacted', 'to call', 'uncontacted', 'open')) return 'new'
     if (has('called', 'contacted', 'no answer', 'no reply', 'no response', 'follow up', 'following up', 'kiv', 'whatsapp', 'whatsapped', 'messaged', 'emailed', 'spoke', 'interested', 'in progress')) return 'contacted'
     return null

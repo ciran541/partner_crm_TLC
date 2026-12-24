@@ -81,7 +81,9 @@ it('time ago', () => {
 })
 it('history reads in plain words', () => {
     const n = () => 'Dexter'
-    expect(eventText({ kind: 'status', detail: { to: 'follow_up', follow_up_date: '2027-01-05' } }, n)).toBe('Follow up later: 05/01/2027')
+    expect(eventText({ kind: 'status', detail: { to: 'follow_up', follow_up_date: '2027-01-05' } }, n)).toBe('Status changed to Follow up later, follow up 05/01/2027')
+    expect(eventText({ kind: 'status', detail: { to: 'lost_reprice' } }, n)).toBe('Status changed to Closed Lost - Reprice')
+    expect(eventText({ kind: 'follow_up', detail: { from: '2027-01-05', to: null } }, n)).toBe('Follow-up date removed')
     expect(eventText({ kind: 'assigned', detail: { to: null } }, n)).toBe('Assigned to nobody')
     expect(eventText({ kind: 'converted', detail: { to: 'x' } }, n)).toBe('Converted to a case for Dexter')
 })
