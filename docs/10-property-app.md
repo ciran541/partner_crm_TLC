@@ -47,4 +47,4 @@ Property agents connect Google from `/property/profile`:
 
 ## Legacy/recovery paths
 
-`lib/services/sheets-sync.ts` plus `/api/admin/property/restore-from-sheets` and `/restore-agents` exist for restoring data from the pre-CRM Google Sheets era. `scripts/google-apps-script/` holds the Apps Script sources from that era. Not part of daily operation — don't build on them.
+`lib/services/sheets-sync.ts` plus `/api/admin/property/restore-from-sheets` and `/restore-agents` exist for restoring data from the pre-CRM Google Sheets era. `scripts/google-apps-script/Code.gs` is the Apps Script from that era (`MetaLeads.gs` beside it is current: Meta leads into HUB). Not part of daily operation — don't build on them.
