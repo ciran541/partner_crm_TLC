@@ -17,6 +17,8 @@ import { POST as incoming } from '@/app/api/leads/incoming/route'
 import { GET as list, POST as add } from '@/app/api/insurance/leads/route'
 import { GET as one, PATCH as patch } from '@/app/api/insurance/leads/[id]/route'
 import { POST as convert } from '@/app/api/insurance/leads/[id]/convert/route'
+import { GET as uploads, POST as upload } from '@/app/api/insurance/leads/upload/route'
+import { POST as readFile } from '@/app/api/insurance/leads/upload/read/route'
 import { GET as menu } from '@/app/api/insurance/menu/route'
 import { newKey } from '@/lib/leads/keys'
 
@@ -77,7 +79,7 @@ describe('webhook', () => {
 
 describe('who can see leads', () => {
     const ctx = { params: Promise.resolve({ id: ID }) }
-    const calls = () => [list(new Request('http://x/api')), add(post('{}')), one(new Request('http://x'), ctx), patch(post('{}'), ctx), convert(post('{}'), ctx)]
+    const calls = () => [list(new Request('http://x/api')), add(post('{}')), one(new Request('http://x'), ctx), patch(post('{}'), ctx), convert(post('{}'), ctx), uploads(), upload(post('{}')), readFile(post('{}'))]
     const as = (role: string, app_type: string) => m.user.mockResolvedValue({ user: { id: 'u' }, profile: { role, app_type } })
 
     it.each([['agent', 'insurance'], ['agent', 'property'], ['super_admin', 'insurance']])('%s (%s) without access gets "not found" everywhere', async (role, app) => {
@@ -104,6 +106,15 @@ describe('who can see leads', () => {
     it('with access, the menu shows Leads with new + due', async () => {
         as('agent', 'insurance'); m.access.mockResolvedValue({ data: { user_id: 'u' } }); m.rpc.mockResolvedValue({ data: { new: 3, due: 2 } })
         expect(await (await menu()).json()).toEqual({ items: [{ name: 'Leads', href: '/premium/leads', icon: 'inbox', badge: 5 }] })
+    })
+    it('uploaded rows are checked again on the server, which works out the mobile key itself', async () => {
+        as('agent', 'insurance'); m.access.mockResolvedValue({ data: { user_id: 'u' } }); m.rpc.mockResolvedValue({ data: { added: 1, merged: 0, skipped: 0 } })
+        const row = { name: 'A', mobile: '+65 9123 4567', email: null, status: 'contacted', received_at: '2025-01-01T00:00:00.000Z', precision: 'time', answers: [] }
+        const send = (o: object) => upload(post(JSON.stringify({ action: 'rows', id: ID, rows: [{ ...row, ...o }] }))).then(r => r.status)
+        for (const bad of [{ status: 'converted' }, { mobile: '12' }, { mobile: null }, { received_at: '2099-01-01T00:00:00.000Z' }]) expect(await send(bad)).toBe(400)
+        expect(m.rpc).not.toHaveBeenCalled()
+        expect(await send({ mobile_key: '99999999' })).toBe(200)
+        expect(m.rpc).toHaveBeenCalledWith('lead_import', { p_org: expect.any(String), p_upload: ID, p_rows: [{ ...row, mobile_key: '91234567' }] })
     })
     it('a lead can only be updated with known fields', async () => {
         as('agent', 'insurance'); m.access.mockResolvedValue({ data: { user_id: 'u' } }); m.rpc.mockResolvedValue({ error: null })

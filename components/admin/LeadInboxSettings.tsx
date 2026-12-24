@@ -114,7 +114,7 @@ export default function LeadInboxSettings() {
                             <li key={c.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2.5">
                                 <div className="flex-1 min-w-55">
                                     <p className="text-sm font-semibold text-slate-800 wrap-anywhere">{c.name}</p>
-                                    <p className="text-xs text-slate-500">{c.last_received_at ? `${c.received_count} received, last on ${when(c.last_received_at)}` : 'Nothing received yet'}</p>
+                                    <p className="text-xs text-slate-500">{c.last_received_at ? `${c.received_count} received, last on ${when(c.last_received_at)}` : 'Nothing received through the webhook yet'}</p>
                                 </div>
                                 <select aria-label={`Lead source of ${c.name}`} className={FIELD} disabled={busy} value={c.lead_source} onChange={e => void send({ action: 'set_lead_source', id: c.id, leadSource: e.target.value })}>
                                     {!data.leadSources.some(s => s.value === c.lead_source) && <option value={c.lead_source}>Hidden lead source</option>}

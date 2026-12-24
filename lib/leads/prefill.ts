@@ -18,6 +18,18 @@ const NOT_FROM_ANSWERS: MatchField[] = [
 ]
 const REMARKS_MAX = 2000
 
+/** What the client asked for, when no answer names a case type: the "purpose", else the form they used. */
+function caseTypeHint(e: LeadEnquiry): string | null {
+    const purpose = e.answers.find(a => /^purpose/i.test(a.label))?.value ?? ''
+    for (const t of [purpose, e.source_name]) {
+        if (/decoupl/i.test(t)) return 'Decoupling'
+        if (/equity|cash.?out/i.test(t)) return 'Equity Loan'
+        if (/refinanc|\brefi\b|repric/i.test(t)) return 'Refinancing'
+        if (/purchase|\bbuc\b|\bbto\b|eligib|new (loan|home)/i.test(t)) return 'Purchase'
+    }
+    return null
+}
+
 const day = (iso: string) => new Date(iso).toLocaleDateString('en-SG', { timeZone: 'Asia/Singapore', day: 'numeric', month: 'short', year: 'numeric' })
 
 /** Every enquiry in words, newest first, for the case's remarks. */
@@ -46,6 +58,7 @@ export function leadPrefill(
     const stand = { client_name: 'x', client_mobile: '91234567' }
     const first = validateIntake({ ...raw, ...stand }, banks)
     if (!first.ok) for (const k of Object.keys(first.fieldErrors)) delete raw[k as keyof RawIntake]
+    raw.case_type ??= enquiries.map(caseTypeHint).find(Boolean) ?? undefined
     const clean = validateIntake({ ...raw, ...stand }, banks)
     const out: Record<string, string> = {}
     if (clean.ok) {

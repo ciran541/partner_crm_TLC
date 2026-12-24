@@ -21,8 +21,18 @@ export const MAX_BYTES = 8 * 1024 * 1024
 
 export type Cell = string | number | null
 
+export interface ReadOptions {
+    maxRows?: number
+    /** What the rows are called in messages. */
+    noun?: string
+    /** Which tab of an Excel file; default the one with the most rows. */
+    tab?: string
+    /** Keep a cell as the person sees it: the time of day, a link's address, a percentage. */
+    asSeen?: boolean
+}
+
 export type SheetResult =
-    | { ok: true; headers: string[]; rows: Cell[][]; rowNumbers: number[]; sheetName?: string }
+    | { ok: true; headers: string[]; rows: Cell[][]; rowNumbers: number[]; sheetName?: string; tabs?: string[] }
     | { ok: false; error: string }
 
 const pad = (n: number) => String(n).padStart(2, '0')
@@ -43,6 +53,26 @@ function toCell(v: ExcelJS.CellValue): Cell {
         if ('error' in v) return null
     }
     return null
+}
+
+/** toCell() for `asSeen`. */
+function toSeenCell(cell: ExcelJS.Cell): Cell {
+    const v = cell.value
+    const raw = v && typeof v === 'object' && 'result' in v ? v.result : v
+    const link = v && typeof v === 'object' && 'hyperlink' in v ? v.hyperlink
+        : v && typeof v === 'object' && 'formula' in v ? /^HYPERLINK\(\s*"([^"]+)"/i.exec(v.formula ?? '')?.[1] : undefined
+    if (link && /^https?:/i.test(link)) return link
+    if (raw instanceof Date) {
+        if (isNaN(raw.getTime())) return null
+        const iso = new Date(Math.round(raw.getTime() / 1000) * 1000).toISOString()   // Excel times are a hair off the second
+        const [date, time] = [iso.slice(0, 10), iso.slice(11, 19)]
+        if (raw.getUTCFullYear() < 1901) return time                                   // a time-only cell
+        return time === '00:00:00' ? date : `${date} ${time}`
+    }
+    if (typeof raw === 'number' && isFinite(raw)) {
+        return cell.numFmt?.includes('%') ? `${+(raw * 100).toFixed(4)}%` : +raw.toFixed(4)
+    }
+    return toCell(v)
 }
 
 // ─── CSV ─────────────────────────────────────────────────────────────────────
@@ -84,7 +114,7 @@ export function parseCsv(text: string): Cell[][] {
 
 // ─── Excel ───────────────────────────────────────────────────────────────────
 
-async function readXlsx(buf: ArrayBuffer): Promise<{ grid: Cell[][]; sheetName: string } | null> {
+async function readXlsx(buf: ArrayBuffer, o: ReadOptions, maxRows: number): Promise<{ grid: Cell[][]; sheetName: string; tabs: string[] } | null> {
     const wb = new ExcelJS.Workbook()
     try {
         await wb.xlsx.load(buf)
@@ -93,19 +123,22 @@ async function readXlsx(buf: ArrayBuffer): Promise<{ grid: Cell[][]; sheetName: 
     }
     // The visible sheet with the most filled rows — a workbook often carries a
     // cover / notes sheet before the actual list.
-    let best: { grid: Cell[][]; sheetName: string; filled: number } | null = null
+    let best: { grid: Cell[][]; sheetName: string; filled: number; tabs: string[] } | null = null
+    const tabs: string[] = []
     wb.eachSheet(ws => {
         if (ws.state !== 'visible') return
+        tabs.push(ws.name)
+        if (o.tab && ws.name !== o.tab) return
         const grid: Cell[][] = []
-        const last = Math.min(ws.rowCount, MAX_ROWS + 20)
+        const last = Math.min(ws.rowCount, maxRows + 20)
         for (let r = 1; r <= last; r++) {
             const row = ws.getRow(r)
             const cells: Cell[] = []
-            for (let c = 1; c <= Math.min(ws.columnCount, 60); c++) cells.push(toCell(row.getCell(c).value))
+            for (let c = 1; c <= Math.min(ws.columnCount, 60); c++) cells.push(o.asSeen ? toSeenCell(row.getCell(c)) : toCell(row.getCell(c).value))
             grid.push(cells)
         }
         const filled = grid.filter(r => r.some(c => c != null)).length
-        if (!best || filled > best.filled) best = { grid, sheetName: ws.name, filled }
+        if (!best || filled > best.filled) best = { grid, sheetName: ws.name, filled, tabs }
     })
     return best
 }
@@ -114,8 +147,10 @@ async function readXlsx(buf: ArrayBuffer): Promise<{ grid: Cell[][]; sheetName: 
 
 const colName = (i: number) => (i < 26 ? String.fromCharCode(65 + i) : `C${i + 1}`)
 
-export async function readSheet(buf: ArrayBuffer, fileName: string): Promise<SheetResult> {
+export async function readSheet(buf: ArrayBuffer, fileName: string, o: ReadOptions = {}): Promise<SheetResult> {
+    const maxRows = o.maxRows ?? MAX_ROWS, noun = o.noun ?? 'clients'
     const name = fileName.toLowerCase()
+    let tabs: string[] | undefined
     let grid: Cell[][]
     let sheetName: string | undefined
 
@@ -125,10 +160,11 @@ export async function readSheet(buf: ArrayBuffer, fileName: string): Promise<She
     if (name.endsWith('.csv') || name.endsWith('.txt')) {
         grid = parseCsv(new TextDecoder('utf-8').decode(buf))
     } else if (name.endsWith('.xlsx')) {
-        const x = await readXlsx(buf)
+        const x = await readXlsx(buf, o, maxRows)
         if (!x) return { ok: false, error: 'Could not open this Excel file. Try saving it again as .xlsx or CSV.' }
         grid = x.grid
         sheetName = x.sheetName
+        tabs = x.tabs
     } else {
         return { ok: false, error: 'Please upload an Excel (.xlsx) or CSV file. From Google Sheets: File → Download → Microsoft Excel.' }
     }
@@ -157,10 +193,10 @@ export async function readSheet(buf: ArrayBuffer, fileName: string): Promise<She
         if (r.some(c => c != null)) { rows.push(Array.from({ length: width }, (_, j) => r[j] ?? null)); rowNumbers.push(h + 2 + i) }
     })
 
-    if (rows.length === 0) return { ok: false, error: 'Found the column headings but no clients under them.' }
-    if (rows.length > MAX_ROWS) return { ok: false, error: `This file has ${rows.length} clients — up to ${MAX_ROWS} per upload. Split it into smaller files.` }
+    if (rows.length === 0) return { ok: false, error: `Found the column headings but no ${noun} under them.` }
+    if (rows.length > maxRows) return { ok: false, error: `This file has ${rows.length} ${noun} — up to ${maxRows} per upload. Split it into smaller files.` }
 
-    return { ok: true, headers, rows, rowNumbers, sheetName }
+    return { ok: true, headers, rows, rowNumbers, sheetName, tabs }
 }
 
 // ─── Blank sheet (for agents with no list yet) ───────────────────────────────

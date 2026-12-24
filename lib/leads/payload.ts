@@ -18,11 +18,12 @@
 import { normaliseMobile } from '@/lib/insurance/caseIntake'
 import { normaliseHeader } from '@/lib/insurance/columnMatch'
 import { leadMobileKey, type LeadAnswer } from '@/lib/leads/leads'
+import { believable, readWhen } from '@/lib/leads/when'
 
 export const MAX_BODY_BYTES = 64 * 1024
 export const MAX_ANSWERS = 100
 const LABEL_MAX = 120
-const VALUE_MAX = 2000
+export const VALUE_MAX = 2000
 
 export interface ParsedLead {
     name: string | null
@@ -49,7 +50,9 @@ const SOURCE_MAX = 80
 const ID = ['submission id', 'lead id', 'entry id']
 /** Form plumbing that means nothing to a person. Exact names only. */
 const PLUMBING = new Set(['action', 'nonce', '_wpnonce', '_wp_http_referer', 'security', 'submit', 'g-recaptcha-response', 'cf-turnstile-response', 'h-captcha-response', 'recaptcha', 'recaptcha_token'])
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+/** The names above, for the sheet upload (lib/leads/upload.ts). */
+export const FIELD_NAMES = { name: NAME, first: FIRST, last: LAST, mobile: MOBILE, email: EMAIL, time: TIME }
+export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 
@@ -87,19 +90,9 @@ function entries(body: Record<string, unknown>): [string, unknown][] {
 export function parseTime(v: unknown, now: number): string | null {
     const t = text(v)
     if (!t) return null
-    let ms: number
-    const dmy = t.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:[ ,T]+(\d{1,2}):(\d{2})(?::(\d{2}))?)?$/)
-    const naive = t.match(/^(\d{4}-\d{2}-\d{2})(?:[ T](\d{2}:\d{2}(?::\d{2})?)(?:\.\d+)?)?$/)
-    const p = (x: string) => x.padStart(2, '0')
-    if (/^\d{10}$/.test(t)) ms = Number(t) * 1000
-    else if (/^\d{13}$/.test(t)) ms = Number(t)
-    else if (dmy) ms = Date.parse(`${dmy[3]}-${p(dmy[2])}-${p(dmy[1])}T${p(dmy[4] ?? '0')}:${dmy[5] ?? '00'}:${dmy[6] ?? '00'}+08:00`)
-    else if (naive) ms = Date.parse(`${naive[1]}T${naive[2] ?? '00:00'}+08:00`)
-    else if (/^\d{4}-\d{2}-\d{2}T.*(Z|[+-]\d{2}:?\d{2})$/.test(t)) ms = Date.parse(t.replace(/([+-]\d{2})(\d{2})$/, '$1:$2'))
-    else return null
-    // A clock that is wrong must not push a lead into the future or the distant past.
-    if (!Number.isFinite(ms) || ms < Date.UTC(2010, 0, 1) || ms > now + 5 * 60_000) return null
-    return new Date(Math.min(ms, now)).toISOString()
+    const when = readWhen(t)
+    if (!when || !believable(when.ms, now, 5 * 60_000)) return null
+    return new Date(Math.min(when.ms, now)).toISOString()
 }
 
 /** Returns null when there is nothing in the body at all. */

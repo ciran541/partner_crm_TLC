@@ -2,7 +2,7 @@
 
 import { useCallback, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { CalendarClock, Inbox, Phone, Plus, Search, UserCheck } from 'lucide-react'
+import { CalendarClock, Inbox, Phone, Plus, Search, Upload, UserCheck } from 'lucide-react'
 import EmptyState from '@/components/shared/EmptyState'
 import InlineAlert from '@/components/shared/InlineAlert'
 import LoadFailed from '@/components/shared/LoadFailed'
@@ -15,6 +15,7 @@ import { leadStore } from '@/lib/leads/leadStore'
 import { LEAD_TABS, STATUS_LABELS, TAB_LABELS, timeAgo, type LeadListMeta, type LeadRow, type LeadStatus, type LeadTab } from '@/lib/leads/leads'
 import AddLeadModal from './AddLeadModal'
 import LeadModal from './LeadModal'
+import UploadLeadsModal from './UploadLeadsModal'
 
 /**
  * Leads: people who enquired and aren't cases yet. One question per row: call
@@ -46,6 +47,7 @@ export default function LeadsInbox({ openId }: { openId: string | null }) {
     const q = useDebouncedValue(search.trim(), 300)
     const [open, setOpen] = useState<string | null>(openId)
     const [adding, setAdding] = useState(false)
+    const [uploading, setUploading] = useState(false)
     const [note, setNote] = useState<string | null>(null)
 
     // A search looks everywhere: the person could be in any tab.
@@ -69,7 +71,10 @@ export default function LeadsInbox({ openId }: { openId: string | null }) {
                     <h1 className="ios-page-title flex items-center gap-2"><Inbox size={22} className="text-[#03a9e7]" /> Leads</h1>
                     <p className="page-subtitle">Enquiries from your website and ads. Convert the real ones to cases.</p>
                 </div>
-                <button type="button" onClick={() => setAdding(true)} className="btn-primary min-h-11 shrink-0"><Plus size={16} /> Add lead</button>
+                <div className="flex flex-wrap justify-end gap-2 shrink-0">
+                    <button type="button" onClick={() => setUploading(true)} className="min-h-11 px-4 rounded-lg bg-white border border-slate-200 text-sm font-semibold text-[#0369a1] hover:bg-slate-50 inline-flex items-center gap-2"><Upload size={16} /> Upload</button>
+                    <button type="button" onClick={() => setAdding(true)} className="btn-primary min-h-11"><Plus size={16} /> Add lead</button>
+                </div>
             </div>
             {note && <InlineAlert type="success" message={note} onDismiss={() => setNote(null)} />}
 
@@ -112,6 +117,7 @@ export default function LeadsInbox({ openId }: { openId: string | null }) {
                 )}
 
             {adding && meta && <AddLeadModal people={meta.people} me={meta.me} onClose={() => setAdding(false)} onOpen={id => { setAdding(false); setOpen(id) }} />}
+            {uploading && meta && <UploadLeadsModal people={meta.people} onClose={() => setUploading(false)} />}
             {open && <LeadModal key={open} id={open} onClose={close} onDone={m => { close(); setNote(m) }} />}
         </div>
     )

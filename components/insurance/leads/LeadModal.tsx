@@ -162,7 +162,7 @@ export default function LeadModal({ id, onClose, onDone }: { id: string; onClose
                                         {differs.length > 0 && <p className="text-xs text-slate-500 mt-1">Gave these details this time: {differs.join(', ')}</p>}
                                         {e.answers.length > 0 ? (
                                             <dl className="mt-2 grid sm:grid-cols-2 gap-x-6 gap-y-1.5 text-sm">
-                                                {e.answers.map((a, i) => <div key={i} className="flex justify-between gap-3 min-w-0"><dt className="text-slate-500">{a.label}</dt><dd className="font-medium text-slate-800 text-right wrap-anywhere">{a.value}</dd></div>)}
+                                                {e.answers.map((a, i) => <div key={i} className="flex justify-between gap-3 min-w-0"><dt className="text-slate-500">{a.label}</dt><dd className="font-medium text-slate-800 text-right wrap-anywhere">{/^https?:\/\/\S+$/i.test(a.value) ? <a href={a.value} target="_blank" rel="noopener noreferrer" className="text-[#0369a1] underline">{a.value}</a> : a.value}</dd></div>)}
                                             </dl>
                                         ) : <p className="text-xs text-slate-500 mt-1">No other answers.</p>}
                                     </li>
