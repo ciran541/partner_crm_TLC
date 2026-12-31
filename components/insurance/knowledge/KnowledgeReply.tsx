@@ -6,9 +6,9 @@ import { Activity, ArrowRight, BookOpen, Calculator, ChevronDown, CircleHelp, Sp
 import { KnowledgeArticle } from '@/lib/types/knowledge'
 import type { CalcLine, CalcReply, CalcValues } from '@/lib/insurance/knowledgeCalc'
 import type { LiveReply, LiveRow } from '@/lib/insurance/knowledgeLive'
-import { ArticleSource } from './KnowledgeArticleView'
+import { ArticleSource, PageChanged } from './KnowledgeArticleView'
 
-type Source = Pick<KnowledgeArticle, 'id' | 'title' | 'content' | 'source' | 'checked_by' | 'checked_on'>
+type Source = Pick<KnowledgeArticle, 'id' | 'title' | 'content' | 'source' | 'checked_by' | 'checked_on' | 'source_changed_at'>
 
 export type AskResult = { sources: Source[]; more?: Source[] } & (
     | { type: 'live'; live: LiveReply }
@@ -33,6 +33,7 @@ export default function KnowledgeReply({ result, question, busy, onCalc, onAsk }
         case 'answer':
             return (
                 <Card icon={<Sparkles size={14} />} label="Written by AI from TLC articles" tone="violet">
+                    {result.sources.filter(a => a.source_changed_at).slice(0, 1).map(a => <PageChanged key={a.id} article={a} />)}
                     <p className={BODY}>{result.answer}</p>
                     {result.logId && <Rate key={result.logId} body={{ logId: result.logId }} />}
                     <Fold heading="Articles used" articles={result.sources} />
@@ -42,6 +43,7 @@ export default function KnowledgeReply({ result, question, busy, onCalc, onAsk }
             const a = result.sources[0]
             return (
                 <Card icon={<BookOpen size={14} />} label="TLC article" title={a.title}>
+                    <PageChanged article={a} />
                     <p className={BODY}>{a.content}</p>
                     <ArticleSource article={a} />
                     <Rate key={question} body={{ articleId: a.id, question }} />
@@ -229,6 +231,7 @@ function Fold({ heading, articles }: { heading?: string; articles: Source[] }) {
                         <ChevronDown size={16} className="shrink-0 text-slate-400 group-open:rotate-180 transition-transform" />
                     </summary>
                     <div className="pb-3">
+                        <PageChanged article={a} />
                         <p className="text-sm text-slate-600 leading-relaxed whitespace-pre-line">{a.content}</p>
                         <ArticleSource article={a} />
                     </div>

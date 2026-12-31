@@ -56,6 +56,10 @@ Three patterns in use:
 - **Admin actions are audited** in `admin_audit_log` (`lib/auth/auditLog.ts`), viewable at `/admin/audit-log`.
 - **Consent**: `LegalConsentModal` + `lib/legal/` track versioned T&C/privacy acceptance in `user_consents`; `/consent/renew` handles re-acceptance when versions bump.
 
+## Two-step login
+
+Admins must use an authenticator app code after their password; agents can turn it on in Profile. The same rule is applied in middleware, in `getServerUser()` (every API route) and in the database (`two_step_ok()`), so a stolen password alone opens no page, no API and no row of client data. Details: "Two-step login" in `CLAUDE.md`. Lost phone: section E of `DISASTER_RECOVERY.md`.
+
 ## Why three layers (the architect's summary)
 
 | Layer | Protects against |

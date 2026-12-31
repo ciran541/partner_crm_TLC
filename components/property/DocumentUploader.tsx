@@ -47,12 +47,13 @@ export default function DocumentUploader({ onFileSelect, selectedFile }: Props) 
                 <FileText size={18} color="#059669" className="shrink-0" />
                 <div className="flex-1 min-w-0">
                     <p className="text-sm font-medium text-slate-700 truncate">{selectedFile.name}</p>
-                    <p className="text-xs text-slate-400">{formatSize(selectedFile.size)}</p>
+                    <p className="text-xs text-slate-500">{formatSize(selectedFile.size)}</p>
                 </div>
                 <button
                     type="button"
                     onClick={() => { onFileSelect(null); setFileError(null) }}
-                    className="text-slate-400 hover:text-red-500 transition-colors shrink-0"
+                    aria-label="Remove this file"
+                    className="w-10 h-10 -m-1.5 flex items-center justify-center text-slate-400 hover:text-red-500 transition-colors shrink-0"
                 >
                     <X size={16} />
                 </button>
@@ -76,8 +77,8 @@ export default function DocumentUploader({ onFileSelect, selectedFile }: Props) 
             >
                 <Upload size={24} color={dragOver ? '#059669' : '#94a3b8'} />
                 <div className="text-center">
-                    <p className="text-sm font-medium text-slate-600">Click to upload or drag and drop</p>
-                    <p className="text-xs text-slate-400 mt-0.5">PDF, JPEG or PNG — max 25 MB</p>
+                    <p className="text-sm font-medium text-slate-600">Choose a file, or drop it here</p>
+                    <p className="text-xs text-slate-500 mt-0.5">PDF, JPEG or PNG, up to 25 MB</p>
                 </div>
             </button>
             <input

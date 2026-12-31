@@ -145,7 +145,7 @@ export default function DraftReview({ drafts: initial, sections, onClose, onChan
                             {/* The draft */}
                             <section className="rounded-2xl bg-white border border-slate-200 p-5 space-y-4">
                                 <div className="flex flex-wrap items-center gap-2">
-                                    <span className={`text-xs font-bold rounded-full px-2.5 py-1 ${live ? 'bg-emerald-50 text-emerald-800' : 'bg-slate-100 text-slate-600'}`}>{live ? 'Live, not checked' : 'Draft, agents can’t see it'}</span>
+                                    <span className={`text-xs font-bold rounded-full px-2.5 py-1 ${live ? 'bg-emerald-50 text-emerald-800' : 'bg-slate-100 text-slate-600'}`}>{live ? a.source_changed_at ? 'Live, page changed' : a.checked_on ? 'Live, check again' : 'Live, not checked' : 'Draft, agents can’t see it'}</span>
                                     <span className="text-xs font-bold uppercase tracking-wide text-sky-700">{official ? (a.official_page_id && sections[a.official_page_id]) || `From ${officialName(a.source) ?? 'official'} page` : 'TLC article'}</span>
                                 </div>
                                 {a.source_changed_at && <p className="text-sm rounded-lg bg-amber-50 text-amber-800 px-3 py-2">The page changed on {a.source_changed_at.slice(0, 10)}. Check this against the new page.</p>}
@@ -240,7 +240,7 @@ function SourcePanel({ source }: { source: string }) {
             ) : (
                 <p className="text-sm text-amber-800 rounded-lg bg-amber-50 px-3 py-2">No source yet. Add the link or document this answer comes from, so agents can trust it.</p>
             )}
-            <p className="text-xs text-slate-500">This is TLC&apos;s own article, not from an official page HUB reads, so HUB can&apos;t check its figures. Compare each figure and date with the source yourself.</p>
+            <p className="text-xs text-slate-500">This is TLC&apos;s own article, so HUB doesn&apos;t check its figures for you. Compare each figure and date with the source yourself.</p>
         </section>
     )
 }

@@ -1,24 +1,22 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useSyncExternalStore, useEffect } from 'react'
+import { getJson } from '@/lib/shared/getJson'
+import { loadAllCases, PAGE_SIZE, type CasesPage } from '@/lib/property/loadAllCases'
 import type { PropertyCase } from '@/lib/types/property'
 
 /**
- * Shared client-side cache for the property agent's case list.
+ * Shared client-side cache of the agent's cases. Dashboard, Cases and Earnings
+ * all render from it, so switching between them is instant.
  *
- * Dashboard, Cases and Earnings all render from the SAME `/api/property/cases`
- * data. Instead of each screen fetching independently (a spinner per tab), they
- * subscribe to one module-level store with stale-while-revalidate semantics:
+ *  - The first screen triggers the load; the newest cases show as soon as they
+ *    arrive, the rest follow. `complete` = every case is in: TOTALS MUST WAIT
+ *    FOR IT (show "–"), or they would be too low without saying so.
+ *  - Older than STALE_MS: refreshed in the background. A failed refresh keeps
+ *    what is on screen and sets `outOfDate`; `error` is only for "nothing to show".
  *
- *  - First consumer triggers a fetch.
- *  - Cached data is returned INSTANTLY on every later mount/navigation.
- *  - A background revalidation runs only when the cache is older than STALE_MS,
- *    so switching tabs is instant and never flashes a spinner once loaded.
- *
- * Call `refreshCases()` after a mutation (e.g. submitting a case) to force-refresh,
- * and `clearCasesCache()` on sign-out so the next user never sees stale data.
+ * Call `refreshCases()` after a change, `clearCasesCache()` on sign-out.
  */
-
 export interface PropertyCaseWithRelations extends PropertyCase {
     agent_name?: string | null
 }
@@ -26,98 +24,78 @@ export interface PropertyCaseWithRelations extends PropertyCase {
 interface CasesState {
     cases: PropertyCaseWithRelations[]
     isAdmin: boolean
+    /** Nothing to show yet, and still trying. */
     loading: boolean
-    error: string | null
-    loaded: boolean
+    /** Every case is loaded, so counts and totals are right. */
+    complete: boolean
+    /** The load failed and there is nothing to show. */
+    error: boolean
+    /** Showing earlier rows (or only some) because the last load failed. */
+    outOfDate: boolean
 }
 
-const ENDPOINT = '/api/property/cases?limit=100'
 const STALE_MS = 30_000
+const BLANK: CasesState = { cases: [], isAdmin: false, loading: true, complete: false, error: false, outOfDate: false }
 
-let state: CasesState = { cases: [], isAdmin: false, loading: false, error: null, loaded: false }
-let inflight: Promise<void> | null = null
+let state = BLANK
+let loaded = false
 let lastFetched = 0
+/** Goes up on every new load and on sign-out: answers to an older one are ignored. */
+let run = 0
+let inflight = false
 const listeners = new Set<() => void>()
-
-function emit() {
-    listeners.forEach(l => l())
-}
 
 function setState(patch: Partial<CasesState>) {
     state = { ...state, ...patch }
-    emit()
+    listeners.forEach(l => l())
 }
 
-function fetchCases(): Promise<void> {
-    if (inflight) return inflight
-    // Only show the loading state when we have nothing to display yet —
-    // background revalidations must never blank out existing data.
-    setState({ loading: !state.loaded, error: null })
-
-    inflight = (async () => {
-        try {
-            const res = await fetch(ENDPOINT)
-            if (!res.ok) throw new Error('Failed to load cases')
-            const json = await res.json()
-            lastFetched = Date.now()
-            setState({
-                cases: json.data ?? [],
-                isAdmin: json.is_admin ?? false,
-                loading: false,
-                error: null,
-                loaded: true,
-            })
-        } catch {
-            setState({ loading: false, error: 'Failed to load cases. Please refresh.' })
-        } finally {
-            inflight = null
-        }
-    })()
-
-    return inflight
+async function load(): Promise<void> {
+    const mine = ++run
+    inflight = true
+    if (!loaded) setState({ loading: true, error: false })
+    try {
+        await loadAllCases<PropertyCaseWithRelations>(
+            page => {
+                // Superseded (newer load, or signed out): stop asking for pages.
+                if (mine !== run) throw new Error('superseded')
+                return getJson<CasesPage<PropertyCaseWithRelations>>(`/api/property/cases?limit=${PAGE_SIZE}&page=${page}`)
+            },
+            soFar => {
+                // A refresh swaps the list only when it has everything, so rows never vanish and come back.
+                if (mine !== run || (!soFar.complete && state.complete)) return
+                loaded = true
+                setState({ cases: soFar.cases, isAdmin: soFar.isAdmin, complete: soFar.complete, loading: false, error: false, outOfDate: false })
+            },
+        )
+        if (mine === run) lastFetched = Date.now()
+    } catch {
+        if (mine === run) setState({ loading: false, error: !loaded, outOfDate: loaded })
+    } finally {
+        if (mine === run) inflight = false
+    }
 }
 
-/** Force a refetch (e.g. after creating/editing a case). */
-export function refreshCases(): Promise<void> {
-    lastFetched = 0
-    return fetchCases()
+/** Read again now (a case was added or edited, or the agent tapped "Try again"). */
+export function refreshCases(): void {
+    void load()
 }
 
-/** Reset the cache so a newly signed-in user never sees the previous user's data. */
+/** Forget everything, including answers still on their way: the next user must never see them. */
 export function clearCasesCache() {
-    state = { cases: [], isAdmin: false, loading: false, error: null, loaded: false }
-    inflight = null
+    run++
+    inflight = false
+    loaded = false
     lastFetched = 0
-    emit()
+    setState(BLANK)
 }
+
+const subscribe = (cb: () => void) => { listeners.add(cb); return () => { listeners.delete(cb) } }
 
 export function useCases() {
-    const [, forceRender] = useState(0)
-
+    const s = useSyncExternalStore(subscribe, () => state, () => BLANK)
     useEffect(() => {
-        const listener = () => forceRender(n => n + 1)
-        listeners.add(listener)
-
-        const isStale = Date.now() - lastFetched > STALE_MS
-        if (!state.loaded || (isStale && !inflight)) {
-            fetchCases()
-        }
-
-        return () => {
-            listeners.delete(listener)
-        }
+        if (!inflight && Date.now() - lastFetched > STALE_MS) void load()
     }, [])
-
-    const refresh = useCallback(() => {
-        refreshCases()
-    }, [])
-
-    return {
-        cases: state.cases,
-        isAdmin: state.isAdmin,
-        loading: state.loading,
-        error: state.error,
-        loaded: state.loaded,
-        refresh,
-    }
+    return { ...s, refresh: refreshCases }
 }

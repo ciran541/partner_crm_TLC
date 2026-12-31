@@ -46,10 +46,15 @@ const PHRASES: [RegExp, string][] = [
 
 const stem = (w: string) => w.length > 4 ? w.replace(/(ies)$/, 'y').replace(/(?<!s)s$/, '') : w
 
-export function terms(text: string): string[] {
+/** Every word, in the wording articles use. */
+function tokens(text: string): string[] {
     let t = text.toLowerCase().replace(/[’]/g, "'")
     for (const [re, to] of PHRASES) t = t.replace(re, ` ${to} `)
-    return t.replace(/[^a-z0-9]+/g, ' ').split(' ')
+    return t.replace(/[^a-z0-9]+/g, ' ').trim().split(' ')
+}
+
+export function terms(text: string): string[] {
+    return tokens(text)
         // Amounts and ages aren't topics.
         .filter(w => w.length > 1 && !/^\d+(k|m|yr|yrs)?$/.test(w) && !STOP.has(w))
         .map(stem)
@@ -70,6 +75,25 @@ const DIRECT = 0.8
 const RELATED = 0.25
 /** The direct answer must beat the runner-up by this much. */
 const LEAD = 0.12
+
+/**
+ * The one word a title defines: "What is TDSR and what is the limit?" → tdsr,
+ * "What is Cash Over Valuation (COV), and…" → cov. Null when it is about part of
+ * the topic ("What is ABSD for a foreigner?", "What is the MSR cap?").
+ */
+export function defines(title: string): string | null {
+    const m = title.match(/^what (?:is|are) ([^,?(]+?)(?:\s*\(([^)]+)\)(?: letter)?)?(?:,.*|\s+and\s.*|\?.*)?$/i)
+    if (!m) return null
+    const [full, short] = [terms(m[1]), terms(m[2] ?? '')]
+    if (full.length === 1) return full[0]
+    return short.length === 1 && !/\b(for|of|in|on|to|with)\b/i.test(m[1]) ? short[0] : null
+}
+
+/** Only the topic itself: "tdsr", "what is an equity loan", "explain tdsr". Not "client failed tdsr, what to do", whose other words are merely ignored. */
+export function asksMeaning(question: string): boolean {
+    const bare = question.replace(/^\s*(what(['’]?s| is| are| does)|explain|define|meaning of)\s+/i, '').replace(/\s+(mean|means|meaning)\s*\??\s*$/i, '')
+    return tokens(bare).filter(w => !/^(a|an|the|loans?|of)$/.test(w)).length === 1
+}
 
 export interface Ranked<T> { article: T; coverage: number; score: number }
 
@@ -103,8 +127,14 @@ export function rankArticles<T extends RankableArticle>(question: string, articl
     }).filter(r => r.coverage >= RELATED).sort((x, y) => y.score - x.score)
 
     if (!ranked.length) return { ranked, confidence: 'none' }
+    // One word ("what is tdsr") is a topic: only the one article that defines it may answer.
+    if (query.length === 1) {
+        const defining = asksMeaning(question) ? ranked.filter(r => defines(r.article.title) === query[0]) : []
+        if (defining.length !== 1) return { ranked, confidence: 'related' }
+        return { ranked: [defining[0], ...ranked.filter(r => r !== defining[0])], confidence: 'direct' }
+    }
     const lead = ranked[0].score - (ranked[1]?.score ?? 0)
-    return { ranked, confidence: query.length > 1 && ranked[0].coverage >= DIRECT && lead >= LEAD ? 'direct' : 'related' }
+    return { ranked, confidence: ranked[0].coverage >= DIRECT && lead >= LEAD ? 'direct' : 'related' }
 }
 
 /** Case, spacing and end punctuation don't matter; every word does. */

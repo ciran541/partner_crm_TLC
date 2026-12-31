@@ -120,6 +120,7 @@ function BUCCalculator() {
     const [tenure,        setTenure]        = useCalcDraft('tenure', '')
     const [rateRef,       setRateRef]       = useCalcDraft<'3M SORA' | '1M SORA' | 'Custom'>('rateRef', '3M SORA')
     const [spread,        setSpread]        = useCalcDraft('spread', '0.20')
+    const [spreadSign,    setSpreadSign]    = useCalcDraft<'+' | '-'>('spreadSign', '+')
     const [customRate,    setCustomRate]    = useCalcDraft('customRate', '')
     const [sora,          setSora]          = useState<SoraRates | null>(null)
 
@@ -139,9 +140,11 @@ function BUCCalculator() {
     const comp3m = sora?.comp_sora_3m ?? null
     const comp1m = sora?.comp_sora_1m ?? null
     const soraValue = rateRef === '3M SORA' ? comp3m : rateRef === '1M SORA' ? comp1m : null
+    const spreadVal = parseFloat(spread) || 0
+    const spreadMult = spreadSign === '-' ? -1 : 1
     const rate = rateRef === 'Custom'
         ? (parseFloat(customRate) || 0)
-        : soraValue != null ? +(soraValue + (parseFloat(spread) || 0)).toFixed(4) : 0
+        : soraValue != null ? +(soraValue + spreadMult * spreadVal).toFixed(4) : 0
 
     // Validation
     const priceErr = price > 0 && price < 100000
@@ -363,7 +366,14 @@ function BUCCalculator() {
                                     </>
                                 ) : (
                                     <>
-                                        <span className="text-xs font-medium text-slate-400">+</span>
+                                        <button
+                                            type="button"
+                                            title="Toggle add / subtract spread"
+                                            onClick={() => setSpreadSign(s => s === '-' ? '+' : '-')}
+                                            className="px-2 py-1 rounded-md text-xs font-bold border border-slate-200 bg-white text-slate-500 hover:bg-slate-50 hover:border-[#059669] hover:text-[#059669] transition-colors shrink-0 select-none"
+                                        >
+                                            {spreadSign === '-' ? '−' : '+'}
+                                        </button>
                                         <input
                                             type="number"
                                             step="0.01"

@@ -7,7 +7,7 @@ import { useRouter, usePathname } from 'next/navigation'
 import { accountLabel, canAccessAdmin, getSafeRoute } from '@/lib/permissions'
 import {
     LayoutDashboard, Users, BarChart3, DollarSign, LogOut, Menu, X, Building2, Bell, ClipboardList, Percent, BookOpen,
-    Newspaper, CalendarClock, Landmark, History, Gift, Target, Wallet, PanelLeftClose, PanelLeftOpen, Sparkles, Settings, LifeBuoy,
+    Newspaper, CalendarClock, Landmark, History, Gift, Target, Wallet, PanelLeftClose, PanelLeftOpen, Sparkles, Settings, LifeBuoy, ShieldCheck, ShieldAlert,
 } from 'lucide-react'
 import Spinner from '@/components/shared/Spinner'
 import AccountSwitcher from '@/components/shared/AccountSwitcher'
@@ -68,6 +68,7 @@ const NAV: { label: string; items: NavItem[] }[] = [
             { name: 'AI Spend', href: '/admin/ai-spend', icon: Sparkles },
             { name: 'Settings', href: '/admin/settings', icon: Settings },
             { name: 'Recovery', href: '/admin/recovery', icon: LifeBuoy },
+            { name: 'My Security', href: '/admin/security', icon: ShieldCheck },
         ],
     },
 ]
@@ -114,6 +115,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
     const [displayName, setDisplayName] = useState<string | null>(null)
     const [loading, setLoading] = useState(true)
     const [menuOpen, setMenuOpen] = useState(false)   // phone only
+    const [twoStepBy, setTwoStepBy] = useState<string | null>(null)   // set = not on yet, compulsory from this date
     const rail = useSyncExternalStore(railStore.subscribe, railStore.get, railStore.serverGet)
 
     useEffect(() => {
@@ -144,6 +146,15 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
         }
         loadUser()
     }, [router])
+
+    // Re-checked on every page, so the reminder goes away once it is set up.
+    useEffect(() => {
+        let alive = true
+        fetch('/api/auth/two-step').then(r => r.ok ? r.json() : null)
+            .then((d: { on: boolean; requiredFrom: string | null } | null) => { if (alive && d) setTwoStepBy(d.on ? null : d.requiredFrom) })
+            .catch(() => {})
+        return () => { alive = false }
+    }, [pathname])
 
     const handleSignOut = async () => {
         clearCaseCaches()
@@ -259,7 +270,16 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
 
             <main className={`min-w-0 transition-[margin] duration-200 ${rail ? 'md:ml-18' : 'md:ml-65'}`}>
                 <div className="p-4 md:p-6 lg:p-8 pt-18 md:pt-6 lg:pt-8 w-full">
-                    <div className="max-w-300 mx-auto">{children}</div>
+                    <div className="max-w-300 mx-auto">
+                        {twoStepBy && pathname !== '/admin/security' && (
+                            <Link href="/admin/security" className="mb-5 flex items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 min-h-12 py-2 text-sm text-amber-900">
+                                <ShieldAlert size={18} className="shrink-0" />
+                                <span className="flex-1">Set up two-step login by <b>{new Date(twoStepBy).toLocaleDateString('en-SG', { day: 'numeric', month: 'long', timeZone: 'Asia/Singapore' })}</b>. After that, HUB asks for it before you can open anything.</span>
+                                <span className="font-semibold shrink-0">Set up</span>
+                            </Link>
+                        )}
+                        {children}
+                    </div>
                 </div>
             </main>
         </div>

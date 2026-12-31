@@ -1,17 +1,18 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import Link from 'next/link'
 import { useParams, useRouter } from 'next/navigation'
-import {
-    Briefcase, User, Building2, StickyNote,
-    AlertCircle, ChevronLeft, Check,
-} from 'lucide-react'
+import { Briefcase, Building2, Check, Info, Loader2, Pencil, StickyNote, User } from 'lucide-react'
 import CaseTypeSelector from '@/components/property/CaseTypeSelector'
 import BankDropdown from '@/components/property/BankDropdown'
+import { BackLink, CommissionPanel, Field, FieldError, NotesInput, NumberInput, SectionCard, TextInput } from '@/components/property/formFields'
+import InlineAlert from '@/components/shared/InlineAlert'
+import LoadFailed from '@/components/shared/LoadFailed'
+import Skeleton from '@/components/shared/Skeleton'
 import { calculateCommission } from '@/lib/property/commission'
-import { formatCurrency } from '@/lib/utils/formatCurrency'
 import { refreshCases } from '@/lib/property/useCases'
-import type { PropertyCaseType, PropertyCaseStatus } from '@/lib/types/property'
+import type { PropertyCaseStatus, PropertyCaseType } from '@/lib/types/property'
 
 interface FormState {
     case_type: PropertyCaseType | null
@@ -25,326 +26,171 @@ interface FormState {
     subsidy_amount: string
     notes: string
 }
-
-interface FieldErrors { [key: string]: string | undefined }
+type FieldErrors = Partial<Record<keyof FormState, string>>
 
 const EDITABLE_STATUSES: PropertyCaseStatus[] = ['draft', 'submitted']
-
-function SectionHeader({ icon: Icon, title }: { icon: React.ElementType; title: string }) {
-    return (
-        <div className="flex items-center gap-2 mb-4">
-            <div className="w-8 h-8 rounded-lg bg-emerald-50 flex items-center justify-center shrink-0">
-                <Icon size={16} color="#059669" />
-            </div>
-            <h3 className="text-base font-semibold text-slate-800">{title}</h3>
-        </div>
-    )
-}
-
-function Field({ label, required = false, error, children }: {
-    label: string; required?: boolean; error?: string; children: React.ReactNode
-}) {
-    return (
-        <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1.5">
-                {label}{required && <span className="text-red-500 ml-0.5">*</span>}
-            </label>
-            {children}
-            {error && (
-                <p className="mt-1 text-xs text-red-600 flex items-center gap-1">
-                    <AlertCircle size={11} />{error}
-                </p>
-            )}
-        </div>
-    )
-}
-
-function Input({ value, onChange, placeholder, type = 'text', hasError = false }: {
-    value: string; onChange: (v: string) => void; placeholder?: string; type?: string; hasError?: boolean
-}) {
-    return (
-        <input
-            type={type}
-            value={value}
-            onChange={e => onChange(e.target.value)}
-            placeholder={placeholder}
-            className={`w-full px-3 py-2.5 text-sm rounded-lg border transition-colors outline-none
-                ${hasError
-                    ? 'border-red-400 bg-red-50 focus:border-red-500 focus:ring-2 focus:ring-red-200'
-                    : 'border-slate-200 bg-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100'
-                }`}
-        />
-    )
-}
+const str = (v: unknown) => (v == null ? '' : String(v))
+const num = (v: string) => (v ? parseFloat(v) : null)
 
 export default function EditCasePage() {
-    const params = useParams()
+    const caseId = useParams().id as string
     const router = useRouter()
-    const caseId = params.id as string
+    const casePage = `/property/cases/${caseId}`
 
     const [form, setForm] = useState<FormState | null>(null)
-    const [fieldErrors, setFieldErrors] = useState<FieldErrors>({})
+    // 'failed' can be retried; anything else is the reason this case can't be edited.
+    const [blocked, setBlocked] = useState<{ failed: boolean; message: string } | null>(null)
+    const [attempt, setAttempt] = useState(0)
+    const [errors, setErrors] = useState<FieldErrors>({})
     const [submitError, setSubmitError] = useState<string | null>(null)
-    const [submitting, setSubmitting] = useState(false)
-    const [loadError, setLoadError] = useState<string | null>(null)
-    const [loading, setLoading] = useState(true)
+    const [saving, setSaving] = useState(false)
 
     useEffect(() => {
+        let active = true
         fetch(`/api/property/cases/${caseId}`)
-            .then(r => {
-                if (!r.ok) throw new Error(r.status === 403 ? 'Access denied.' : 'Case not found.')
-                return r.json()
-            })
-            .then(json => {
-                const c = json.data
-                if (!EDITABLE_STATUSES.includes(c.status)) {
-                    setLoadError('This case can no longer be edited.')
-                    return
-                }
+            .then(async r => {
+                if (!active) return
+                if (r.status === 403) return setBlocked({ failed: false, message: 'You don’t have access to this case.' })
+                if (r.status === 404) return setBlocked({ failed: false, message: 'This case can’t be found.' })
+                if (!r.ok) throw new Error()
+                const c = (await r.json()).data
+                if (!active) return
+                if (!EDITABLE_STATUSES.includes(c.status)) return setBlocked({ failed: false, message: 'This case can no longer be edited. Contact TLC if something needs to change.' })
                 setForm({
                     case_type: c.case_type ?? null,
-                    client_name: c.client_name ?? '',
-                    client_mobile: c.client_mobile ?? '',
-                    client_email: c.client_email ?? '',
-                    bank_id: c.bank_id ?? '',
-                    interest_rate: c.interest_rate != null ? String(c.interest_rate) : '',
-                    balance_tenure_months: c.balance_tenure_months != null ? String(c.balance_tenure_months) : '',
-                    outstanding_loan_amount: c.outstanding_loan_amount != null ? String(c.outstanding_loan_amount) : '',
-                    subsidy_amount: c.subsidy_amount != null ? String(c.subsidy_amount) : '',
-                    notes: c.notes ?? '',
+                    client_name: str(c.client_name), client_mobile: str(c.client_mobile), client_email: str(c.client_email),
+                    bank_id: str(c.bank_id), interest_rate: str(c.interest_rate), balance_tenure_months: str(c.balance_tenure_months),
+                    outstanding_loan_amount: str(c.outstanding_loan_amount), subsidy_amount: str(c.subsidy_amount), notes: str(c.notes),
                 })
             })
-            .catch(e => setLoadError(e.message))
-            .finally(() => setLoading(false))
-    }, [caseId])
+            .catch(() => { if (active) setBlocked({ failed: true, message: 'Couldn’t load this case.' }) })
+        return () => { active = false }
+    }, [caseId, attempt])
 
     function set<K extends keyof FormState>(key: K, value: FormState[K]) {
-        setForm(f => f ? ({ ...f, [key]: value }) : f)
-        setFieldErrors(e => ({ ...e, [key as string]: undefined }))
-    }
-
-    const loanAmount = form ? (parseFloat(form.outstanding_loan_amount) || 0) : 0
-    const commissionPreview = loanAmount > 0 ? calculateCommission(loanAmount) : null
-
-    function validate(): boolean {
-        if (!form) return false
-        const errors: FieldErrors = {}
-        if (!form.case_type) errors.case_type = 'Please select a case type'
-        if (!form.client_name.trim()) errors.client_name = 'Client name is required'
-        if (!form.client_mobile.trim()) errors.client_mobile = 'Client mobile is required'
-        setFieldErrors(errors)
-        return Object.keys(errors).length === 0
+        setForm(f => f && { ...f, [key]: value })
+        setErrors(e => ({ ...e, [key]: undefined }))
     }
 
     async function handleSubmit(e: React.FormEvent) {
         e.preventDefault()
-        if (!form || !validate()) return
+        if (!form) return
+        const found: FieldErrors = {}
+        if (!form.case_type) found.case_type = 'Please select a case type'
+        if (!form.client_name.trim()) found.client_name = 'Client name is required'
+        if (!form.client_mobile.trim()) found.client_mobile = 'Client mobile is required'
+        setErrors(found)
+        // Said next to the button too: the field itself is usually off the top of the screen.
+        const first = Object.values(found)[0]
+        setSubmitError(first ? `${first}.` : null)
+        if (first) return
 
-        setSubmitting(true)
-        setSubmitError(null)
-
+        setSaving(true)
         try {
-            const payload: Record<string, unknown> = {
-                case_type: form.case_type,
-                client_name: form.client_name.trim(),
-                client_mobile: form.client_mobile.trim(),
-                client_email: form.client_email.trim() || null,
-                bank_id: form.bank_id || null,
-                interest_rate: form.interest_rate ? parseFloat(form.interest_rate) : null,
-                balance_tenure_months: form.balance_tenure_months ? parseInt(form.balance_tenure_months, 10) : null,
-                outstanding_loan_amount: form.outstanding_loan_amount ? parseFloat(form.outstanding_loan_amount) : null,
-                subsidy_amount: form.subsidy_amount ? parseFloat(form.subsidy_amount) : null,
-                notes: form.notes.trim() || null,
-            }
-
             const res = await fetch(`/api/property/cases/${caseId}`, {
                 method: 'PATCH',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(payload),
+                body: JSON.stringify({
+                    case_type: form.case_type,
+                    client_name: form.client_name.trim(),
+                    client_mobile: form.client_mobile.trim(),
+                    client_email: form.client_email.trim() || null,
+                    bank_id: form.bank_id || null,
+                    interest_rate: num(form.interest_rate),
+                    balance_tenure_months: num(form.balance_tenure_months),
+                    outstanding_loan_amount: num(form.outstanding_loan_amount),
+                    subsidy_amount: num(form.subsidy_amount),
+                    notes: form.notes.trim() || null,
+                }),
             })
-
-            const json = await res.json()
-
+            const json = await res.json().catch(() => null)
             if (!res.ok) {
-                if (json.fields) setFieldErrors(json.fields)
-                else setSubmitError(json.error ?? 'Failed to save changes.')
+                setSubmitError(json?.error ?? 'Couldn’t save your changes. Please try again.')
+                setSaving(false)
                 return
             }
-
-            refreshCases() // invalidate the shared cache so edits show up everywhere
-            router.push(`/property/cases/${caseId}?updated=true`)
+            refreshCases()
+            router.push(`${casePage}?updated=true`) // stays on "Saving…" until the case opens
         } catch {
-            setSubmitError('An unexpected error occurred. Please try again.')
-        } finally {
-            setSubmitting(false)
+            setSubmitError('Couldn’t save your changes. Check your connection and try again.')
+            setSaving(false)
         }
     }
 
-    if (loading) {
-        return (
-            <div className="card p-12 flex items-center justify-center gap-3 text-slate-500 text-sm">
-                <div style={{ width: 24, height: 24, borderRadius: '50%', border: '3px solid #059669', borderTopColor: 'transparent', animation: 'spin 0.8s linear infinite' }} />
-                Loading case…
-                <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
-            </div>
-        )
-    }
-
-    if (loadError) {
-        return (
-            <div className="card p-8 flex flex-col items-center text-center gap-3">
-                <AlertCircle size={28} className="text-red-400" />
-                <p className="text-slate-600 text-sm">{loadError}</p>
-                <button onClick={() => router.push(`/property/cases/${caseId}`)} className="btn-outline text-sm px-4 py-2">
-                    Back to Case
-                </button>
-            </div>
-        )
-    }
-
-    if (!form) return null
+    const loan = parseFloat(form?.outstanding_loan_amount ?? '') || 0
+    const preview = loan > 0 ? calculateCommission(loan) : null
 
     return (
-        <div className="space-y-5 max-w-2xl">
+        <div className="max-w-3xl mx-auto flex flex-col gap-5">
             <div>
-                <button
-                    onClick={() => router.push(`/property/cases/${caseId}`)}
-                    className="flex items-center gap-1.5 text-sm text-slate-500 hover:text-slate-700 transition-colors mb-3"
-                >
-                    <ChevronLeft size={14} />
-                    Back to Case
-                </button>
-                <h1 className="text-[28px] md:text-2xl font-extrabold tracking-tight text-[#052d4a] flex items-center gap-2">
-                    <Briefcase size={26} color="#059669" />
-                    Edit Case
-                </h1>
-                <p className="text-sm text-slate-500 mt-1">Update case details before TLC begins review.</p>
+                <BackLink href={casePage}>Back to Case</BackLink>
+                <h1 className="ios-page-title flex items-center gap-2 mt-1"><Pencil size={20} className="text-[#34d399]" /> Edit Case</h1>
+                <p className="page-subtitle">Update case details before TLC begins review.</p>
             </div>
 
-            {submitError && (
-                <div className="flex items-center gap-2 px-4 py-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-sm">
-                    <AlertCircle size={15} />
-                    {submitError}
+            {blocked && (blocked.failed
+                ? <LoadFailed message={blocked.message} onRetry={() => { setBlocked(null); setAttempt(n => n + 1) }} />
+                : (
+                    <div className="card p-10 flex flex-col items-center text-center gap-3">
+                        <Info size={26} className="text-slate-400" />
+                        <p className="text-sm text-slate-600">{blocked.message}</p>
+                        <Link href={casePage} className="btn-outline">Back to Case</Link>
+                    </div>
+                ))}
+
+            {!blocked && !form && (
+                <div className="flex flex-col gap-5" aria-busy="true" aria-label="Loading this case">
+                    <Skeleton height={210} radius={14} /><Skeleton height={190} radius={14} /><Skeleton height={260} radius={14} />
                 </div>
             )}
 
-            <form onSubmit={handleSubmit} className="space-y-5">
-                {/* Case Type */}
-                <div className="card p-6">
-                    <SectionHeader icon={Briefcase} title="Case Type" />
-                    <CaseTypeSelector
-                        value={form.case_type}
-                        onChange={v => set('case_type', v)}
-                        error={fieldErrors.case_type}
-                    />
-                    {fieldErrors.case_type && (
-                        <p className="mt-2 text-xs text-red-600 flex items-center gap-1">
-                            <AlertCircle size={11} />{fieldErrors.case_type}
-                        </p>
-                    )}
-                </div>
+            {form && (
+                <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-5">
+                    <SectionCard title="Case Type" icon={Briefcase}>
+                        <CaseTypeSelector value={form.case_type} onChange={v => set('case_type', v)} />
+                        {errors.case_type && <FieldError>{errors.case_type}</FieldError>}
+                    </SectionCard>
 
-                {/* Client Information */}
-                <div className="card p-6">
-                    <SectionHeader icon={User} title="Client Information" />
-                    <div className="grid sm:grid-cols-2 gap-4">
-                        <Field label="Full Name" required error={fieldErrors.client_name}>
-                            <Input value={form.client_name} onChange={v => set('client_name', v)} placeholder="Jane Tan" hasError={!!fieldErrors.client_name} />
-                        </Field>
-                        <Field label="Mobile Number" required error={fieldErrors.client_mobile}>
-                            <Input value={form.client_mobile} onChange={v => set('client_mobile', v)} placeholder="+65 9123 4567" hasError={!!fieldErrors.client_mobile} />
-                        </Field>
-                        <Field label="Email (optional)">
-                            <Input value={form.client_email} onChange={v => set('client_email', v)} placeholder="jane@email.com" type="email" />
-                        </Field>
-                    </div>
-                </div>
-
-                {/* Mortgage Details */}
-                <div className="card p-6">
-                    <SectionHeader icon={Building2} title="Mortgage Details" />
-                    <div className="grid sm:grid-cols-2 gap-4">
-                        <Field label="Bank">
-                            <BankDropdown value={form.bank_id} onChange={v => set('bank_id', v)} />
-                        </Field>
-                        <Field label="Interest Rate (% p.a.)">
-                            <Input value={form.interest_rate} onChange={v => set('interest_rate', v)} placeholder="e.g. 3.15" type="number" />
-                        </Field>
-                        <Field label="Balance Tenure (months)">
-                            <Input value={form.balance_tenure_months} onChange={v => set('balance_tenure_months', v)} placeholder="e.g. 240" type="number" />
-                        </Field>
-                        <Field label="Outstanding Loan Amount (S$)">
-                            <Input value={form.outstanding_loan_amount} onChange={v => set('outstanding_loan_amount', v)} placeholder="e.g. 500000" type="number" />
-                        </Field>
-                        <Field label="Subsidy Amount (optional)">
-                            <Input value={form.subsidy_amount} onChange={v => set('subsidy_amount', v)} placeholder="e.g. 2000" type="number" />
-                        </Field>
-                    </div>
-
-                    {commissionPreview && (
-                        <div className="mt-4 p-4 rounded-xl bg-emerald-50 border border-emerald-100">
-                            <p className="text-xs font-semibold text-emerald-600 uppercase tracking-wider mb-2">Estimated Commission</p>
-                            <div className="flex flex-wrap gap-6">
-                                <div>
-                                    <p className="text-xs text-emerald-500">Gross</p>
-                                    <p className="text-base font-bold text-emerald-800">{formatCurrency(commissionPreview.gross)}</p>
-                                </div>
-                                <div>
-                                    <p className="text-xs text-emerald-500">Your Share (90%)</p>
-                                    <p className="text-base font-bold text-emerald-900">{formatCurrency(commissionPreview.agent)}</p>
-                                </div>
-                                <div>
-                                    <p className="text-xs text-emerald-500">TLC Share (10%)</p>
-                                    <p className="text-sm font-semibold text-emerald-700">{formatCurrency(commissionPreview.tlc)}</p>
-                                </div>
-                            </div>
+                    <SectionCard title="Client Information" icon={User}>
+                        <div className="grid sm:grid-cols-2 gap-4">
+                            <Field label="Full Name" required error={errors.client_name}>
+                                <TextInput value={form.client_name} onChange={v => set('client_name', v)} placeholder="Jane Tan" hasError={!!errors.client_name} />
+                            </Field>
+                            <Field label="Mobile Number" required error={errors.client_mobile}>
+                                <TextInput type="tel" value={form.client_mobile} onChange={v => set('client_mobile', v)} placeholder="+65 9123 4567" hasError={!!errors.client_mobile} />
+                            </Field>
+                            <Field label="Email (optional)">
+                                <TextInput type="email" value={form.client_email} onChange={v => set('client_email', v)} placeholder="jane@email.com" />
+                            </Field>
                         </div>
-                    )}
-                </div>
+                    </SectionCard>
 
-                {/* Notes */}
-                <div className="card p-6">
-                    <SectionHeader icon={StickyNote} title="Notes" />
-                    <textarea
-                        value={form.notes}
-                        onChange={e => set('notes', e.target.value)}
-                        maxLength={500}
-                        rows={3}
-                        placeholder="Any additional notes for the TLC team (optional)…"
-                        className="w-full px-3 py-2.5 text-sm rounded-lg border border-slate-200 bg-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 outline-none transition-colors resize-none"
-                    />
-                    <p className="text-right text-xs text-slate-400 mt-1">{form.notes.length}/500</p>
-                </div>
+                    <SectionCard title="Mortgage Details" icon={Building2}>
+                        <div className="grid sm:grid-cols-2 gap-4">
+                            <Field label="Bank"><BankDropdown value={form.bank_id} onChange={v => set('bank_id', v)} optional /></Field>
+                            <Field label="Interest Rate (% p.a.)"><NumberInput value={form.interest_rate} onChange={v => set('interest_rate', v)} decimals={4} suffix="%" placeholder="e.g. 3.15" /></Field>
+                            <Field label="Balance Tenure (months)"><NumberInput value={form.balance_tenure_months} onChange={v => set('balance_tenure_months', v)} decimals={0} placeholder="e.g. 240" /></Field>
+                            <Field label="Outstanding Loan Amount (S$)"><NumberInput value={form.outstanding_loan_amount} onChange={v => set('outstanding_loan_amount', v)} group placeholder="e.g. 500,000" /></Field>
+                            <Field label="Subsidy Amount (S$, optional)"><NumberInput value={form.subsidy_amount} onChange={v => set('subsidy_amount', v)} group placeholder="e.g. 2,000" /></Field>
+                        </div>
+                        {preview && <div className="mt-5"><CommissionPanel title="Estimated Commission" {...preview} /></div>}
+                    </SectionCard>
 
-                <div className="flex gap-3 pb-6">
-                    <button
-                        type="submit"
-                        disabled={submitting}
-                        className="btn-primary flex items-center gap-2 text-sm px-6 py-3 disabled:opacity-60"
-                    >
-                        {submitting ? (
-                            <>
-                                <div style={{ width: 14, height: 14, borderRadius: '50%', border: '2px solid rgba(255,255,255,0.4)', borderTopColor: 'white', animation: 'spin 0.8s linear infinite' }} />
-                                Saving…
-                            </>
-                        ) : (
-                            <>
-                                <Check size={14} />
-                                Save Changes
-                            </>
-                        )}
-                    </button>
-                    <button
-                        type="button"
-                        onClick={() => router.push(`/property/cases/${caseId}`)}
-                        disabled={submitting}
-                        className="btn-outline text-sm px-4 py-3"
-                    >
-                        Cancel
-                    </button>
-                </div>
-                <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
-            </form>
+                    <SectionCard title="Notes" icon={StickyNote}>
+                        <NotesInput value={form.notes} onChange={v => set('notes', v)} placeholder="Any additional notes for the TLC team (optional)…" />
+                    </SectionCard>
+
+                    <div className="pb-6">
+                        {submitError && <div role="alert"><InlineAlert type="error" message={submitError} onDismiss={() => setSubmitError(null)} /></div>}
+                        <div className="flex gap-3">
+                            <button type="submit" disabled={saving} className="btn-emerald btn-lg disabled:opacity-60">
+                                {saving ? <><Loader2 size={16} className="animate-spin" /> Saving…</> : <><Check size={16} /> Save Changes</>}
+                            </button>
+                            <Link href={casePage} className="btn-outline btn-lg">Cancel</Link>
+                        </div>
+                    </div>
+                </form>
+            )}
         </div>
     )
 }

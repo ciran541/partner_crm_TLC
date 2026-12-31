@@ -32,10 +32,14 @@ export async function GET() {
     const admin = createAdminClient()
 
     // Fetch all agent's cases for ID + client_name lookup
-    const { data: cases } = await admin
+    const { data: cases, error: casesError } = await admin
         .from('property_cases')
         .select('id, client_name')
         .eq('agent_id', auth.userId)
+
+    // A failed read is not "all caught up".
+    const failed = () => NextResponse.json({ error: 'Failed to load notifications' }, { status: 500 })
+    if (casesError) return failed()
 
     if (!cases || cases.length === 0) {
         return NextResponse.json({ notifications: [] })
@@ -48,7 +52,7 @@ export async function GET() {
     const since = new Date()
     since.setDate(since.getDate() - 60)
 
-    const { data: logs } = await admin
+    const { data: logs, error: logsError } = await admin
         .from('property_case_activity_logs')
         .select('id, case_id, action, new_value, created_at')
         .in('case_id', caseIds)
@@ -58,12 +62,17 @@ export async function GET() {
         .limit(50)
 
     // Reminders: trigger_date within last 7 days or any future date
-    const { data: reminders } = await admin
+    const { data: reminders, error: remindersError } = await admin
         .from('property_reminders')
         .select('id, case_id, trigger_date, is_sent')
         .in('case_id', caseIds)
         .gte('trigger_date', daysFromTodaySgt(-7))   // Singapore calendar days, not UTC (audit X.2)
         .order('trigger_date', { ascending: true })
+
+    if (logsError || remindersError) {
+        console.error('Notifications error:', logsError ?? remindersError)
+        return failed()
+    }
 
     const notifications: NotificationItem[] = []
 

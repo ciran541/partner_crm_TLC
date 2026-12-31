@@ -7,7 +7,7 @@ vi.mock('@/lib/ai/usage', () => ({ recordUsage: vi.fn() }))
 import { callClaude, claudeOffReason, isClaudeConfigured } from '@/lib/ai/claude'
 import { groupQuestions, type QuestionRow } from '@/lib/insurance/knowledgeQuestions'
 import { figuresMatch } from '@/lib/insurance/composeAnswer'
-import { clashes, exactMatch, oneEditApart, rankArticles, terms } from '@/lib/insurance/knowledgeRank'
+import { clashes, defines, exactMatch, oneEditApart, rankArticles, terms } from '@/lib/insurance/knowledgeRank'
 import { detectCalc, money, runCalc } from '@/lib/insurance/knowledgeCalc'
 import { detectLive, isRestricted, lowestRates, ratesReply, soraReply } from '@/lib/insurance/knowledgeLive'
 import type { MortgagePackage } from '@/lib/types/rates'
@@ -59,9 +59,22 @@ describe('rankArticles', () => {
         expect(oneEditApart('calwback', 'clawback')).toBe(true)
         expect(oneEditApart('tenure', 'tenant')).toBe(false)
     })
-    it('never answers directly when two articles compete or on one word', () => {
-        expect(rankArticles('legal fees condo refinance', KB).confidence).not.toBe('direct')
-        expect(rankArticles('equity', KB).confidence).not.toBe('direct')
+    it('never answers directly when two articles compete', () => expect(rankArticles('legal fees condo refinance', KB).confidence).not.toBe('direct'))
+    it('answers one word only from the one article that defines it', () => {
+        const top = (q: string, kb = KB) => { const r = rankArticles(q, kb); return [r.confidence, r.ranked[0].article.id] }
+        expect(top('what is tdsr')).toEqual(['direct', 'tdsr'])
+        expect(top('cash out')).toEqual(['direct', 'equity'])
+        expect(top('explain tdsr')).toEqual(['direct', 'tdsr'])
+        // A situation, not a definition: the other words are ignored, but they are the question.
+        for (const q of ['client failed tdsr what to do', 'how long to get tdsr', 'which property can take equity loan']) expect(top(q)[0]).toBe('related')
+        // A topic nobody defines, and two articles defining the same thing.
+        expect(top('condo')[0]).toBe('related')
+        expect(top('tdsr', [...KB, A('t2', 'What is the Total Debt Servicing Ratio (TDSR)?', 'x')])[0]).toBe('related')
+    })
+    it('knows a definition from a question about part of a topic', () => {
+        expect(['What is TDSR and what is the limit?', 'What is an IPA and is it binding?', 'What is Cash Over Valuation (COV), and can CPF pay for it?', 'What is the HDB Flat Eligibility (HFE) letter and when is it needed?', "What is Seller's Stamp Duty (SSD), including in decoupling?"].map(defines))
+            .toEqual(['tdsr', 'ipa', 'cov', 'hfe', 'ssd'])
+        for (const t of ['What is ABSD for a foreigner, including US citizens?', 'What is the limit for the Total Debt Servicing Ratio (TDSR)?', 'What is the Mortgage Servicing Ratio (MSR) cap for property loans?', 'Does TDSR apply to a bridging loan?']) expect(defines(t)).toBeNull()
     })
     it('ignores amounts', () => expect(terms('fee on 300k at 45')).toEqual(['fee']))
 })
@@ -125,7 +138,7 @@ describe('calculators', () => {
         expect(runCalc('absd', q).result!.lines[1].value).toBe('$300,000')
     })
     it('leaves couples, nationalities and decoupling to people', () => {
-        for (const q of ['absd married couple 1m', 'us citizen absd 1m', 'decoupling absd 1m', 'absd joint purchase 1m']) expect(detectCalc(q)).toBeNull()
+        for (const q of ['absd married couple 1m', 'us citizen absd 1m', 'decoupling absd 1m', 'absd joint purchase 1m', 'what is a bridging loan and how much can i borrow']) expect(detectCalc(q)).toBeNull()
     })
     it('tenure, with the HDB 25-year limit at the higher loan', () => {
         const q = 'my client age 45 longest tenure for bto'

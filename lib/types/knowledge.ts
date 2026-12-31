@@ -1,3 +1,5 @@
+import type { Recheck } from '@/lib/insurance/knowledgeRecheck'
+
 /**
  * Layer 4 — Embedded Knowledge Engine types.
  * Admin-managed repository surfaced to agents contextually + via search.
@@ -22,6 +24,8 @@ export interface KnowledgeArticle {
     official_page_id?: string | null
     /** The official page changed since this was checked. */
     source_changed_at?: string | null
+    /** Admin list only: why a live article needs checking. */
+    recheck?: Recheck | null
     created_by?: string | null
     created_at?: string
     updated_at?: string

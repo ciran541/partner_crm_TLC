@@ -8,6 +8,8 @@ import { User, Mail, Shield, Lock, Check, Eye, EyeOff, Users, TrendingUp, Chevro
 import Spinner from '@/components/shared/Spinner'
 import InlineAlert from '@/components/shared/InlineAlert'
 import Skeleton from '@/components/shared/Skeleton'
+import TwoStepCard from '@/components/auth/TwoStepCard'
+import { checkCurrentPassword } from '@/lib/auth/twoStepClient'
 
 export default function InsuranceProfilePage() {
     return (
@@ -130,13 +132,9 @@ function ProfileContent() {
 
         setSavingPw(true)
 
-        // Verify current password by re-authenticating
-        const { error: signInError } = await supabase.auth.signInWithPassword({
-            email,
-            password: pwForm.current,
-        })
-        if (signInError) {
-            setPwAlert({ type: 'error', message: 'Current password is incorrect.' })
+        const current = await checkCurrentPassword(email, pwForm.current)
+        if (current !== 'ok') {
+            setPwAlert({ type: 'error', message: current === 'wrong' ? 'Current password is incorrect.' : 'Couldn’t check your current password. Please try again.' })
             setSavingPw(false)
             return
         }
@@ -302,6 +300,8 @@ function ProfileContent() {
                     </button>
                 </form>
             </div>
+
+            <TwoStepCard compulsory={role === 'admin' || role === 'super_admin'} />
 
             {/* Change Password */}
             <div className="card p-6">

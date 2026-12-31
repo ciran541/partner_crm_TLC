@@ -266,6 +266,24 @@ Copy `property-documents` / `insurance-documents` back from the Drive mirror
 
 ---
 
+## E. An admin can't sign in: lost phone
+
+Two-step login is compulsory for admins. If another admin can still sign in:
+**Admin → Users → the shield button** next to that person. They sign in with
+their password and set it up again.
+
+If nobody can sign in as an admin, use the Supabase account instead:
+
+1. Supabase Dashboard → live project → SQL Editor. Find the account:
+   `SELECT id, email FROM auth.users WHERE email = 'the-admin@example.com';`
+2. Remove that account's devices: `DELETE FROM auth.mfa_factors WHERE user_id = '<id from step 1>';`
+3. Sign in to HUB with the password. HUB asks to set up two-step login again.
+
+This changes sign-in data only, never client data. It is why the Supabase
+account itself needs two-step login and a safely stored recovery code.
+
+---
+
 ## After any restore
 
 **Check:**

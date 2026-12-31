@@ -6,8 +6,10 @@ import { supabase } from '@/lib/supabaseClient'
 import { Lock, CheckCircle, AlertCircle } from 'lucide-react'
 import Spinner from '@/components/shared/Spinner'
 import { Suspense } from 'react'
+import TwoStepCodeForm from '@/components/auth/TwoStepCodeForm'
+import { needsTwoStepCode, twoStepDevices } from '@/lib/auth/twoStepClient'
 
-type PageState = 'loading' | 'ready' | 'success' | 'invalid'
+type PageState = 'loading' | 'code' | 'ready' | 'success' | 'invalid'
 
 function ResetPasswordInner() {
     const router = useRouter()
@@ -17,6 +19,7 @@ function ResetPasswordInner() {
     const [confirm, setConfirm] = useState('')
     const [loading, setLoading] = useState(false)
     const [error, setError] = useState<string | null>(null)
+    const [deviceIds, setDeviceIds] = useState<string[]>([])
 
     useEffect(() => {
         // If the callback route flagged an error (invalid/expired code)
@@ -32,8 +35,16 @@ function ResetPasswordInner() {
                 return
             }
 
+            // The email link proves the inbox, not the phone: with two-step login
+            // on, the code comes first (Supabase refuses the change without it).
+            if (await needsTwoStepCode()) {
+                setDeviceIds((await twoStepDevices()).map(d => d.id))
+                setPageState('code')
+                return
+            }
+
             setPageState('ready')
-        })
+        }).catch(() => setPageState('invalid'))
     }, [searchParams])
 
     const handleReset = async (e: React.FormEvent) => {
@@ -122,6 +133,14 @@ function ResetPasswordInner() {
                                 Request New Link
                             </button>
                         </div>
+                    )}
+
+                    {/* Two-step code, before the new password */}
+                    {pageState === 'code' && (
+                        <>
+                            <p style={{ fontSize: 14, color: '#475569', marginBottom: 20 }}>First, type the code from your authenticator app. Lost your phone? Ask an admin to reset your two-step login.</p>
+                            <TwoStepCodeForm deviceIds={deviceIds} onVerified={() => setPageState('ready')} />
+                        </>
                     )}
 
                     {/* New password form */}

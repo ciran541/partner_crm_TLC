@@ -20,7 +20,7 @@
     "@anthropic-ai/sdk": "^1.13.0",
     "@dnd-kit/core": "^6.3.1",
     "@napi-rs/canvas": "^1.0.3",
-    "@sentry/nextjs": "^10.65.0",
+    "@sentry/nextjs": "^10.78.3",
     "@sparticuz/chromium-min": "^147.0.0",
     "@supabase/ssr": "^0.10.3",
     "@supabase/supabase-js": "^2.89.0",
@@ -30,7 +30,7 @@
     "exceljs": "4.4.0",
     "googleapis": "^172.0.0",
     "lucide-react": "^0.562.0",
-    "next": "16.2.10",
+    "next": "16.5.3",
     "pdf-parse": "^2.4.5",
     "puppeteer-core": "^24.43.1",
     "react": "19.2.3",
@@ -40,7 +40,7 @@
     "remark-gfm": "^4.0.1",
     "resend": "^6.12.3",
     "rss-parser": "^3.13.0",
-    "zod": "^4.4.3"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",
@@ -48,10 +48,16 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
-    "eslint-config-next": "16.2.10",
+    "eslint-config-next": "16.5.3",
     "jiti": "^2.7.0",
     "tailwindcss": "^4",
     "typescript": "^5",
     "vitest": "^4.1.9"
+  },
+  "overrides": {
+    "exceljs": {
+      "unzipper": "^0.12.5",
+      "uuid": "^11.1.1"
+    }
   }
 }

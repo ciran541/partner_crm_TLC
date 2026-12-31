@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { requireAdminUser } from '@/lib/auth/requireAdmin'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { citesPage } from '@/lib/insurance/knowledgeRecheck'
 import { checkPageNow, draftEvidence, findPages, readPage, siteFor, type OfficialSite } from '@/lib/insurance/officialSources'
 
 // Reading a page and writing its drafts can take a while.
@@ -24,12 +25,17 @@ export async function GET() {
     const [sites, pages, articles] = await Promise.all([
         db.from('official_sites').select('*').order('name'),
         db.from('official_pages').select('*').order('section'),
-        db.from('knowledge_articles').select('official_page_id, status, source_changed_at').not('official_page_id', 'is', null),
+        db.from('knowledge_articles').select('official_page_id, status, source, source_changed_at').or('official_page_id.not.is.null,source_changed_at.not.is.null'),
     ])
     const err = sites.error ?? pages.error ?? articles.error
     if (err) return bad(err.message, 500)
     const counts: Record<string, { live: number; drafts: number; recheck: number }> = {}
     for (const a of articles.data ?? []) {
+        if (!a.official_page_id) {
+            // TLC's own article, marked because a page it cites changed.
+            for (const p of (pages.data ?? []).filter(p => citesPage(a.source, p.url))) (counts[p.id] ??= { live: 0, drafts: 0, recheck: 0 }).recheck++
+            continue
+        }
         const c = (counts[a.official_page_id] ??= { live: 0, drafts: 0, recheck: 0 })
         if (a.source_changed_at) c.recheck++
         else if (a.status === 'published') c.live++

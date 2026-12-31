@@ -12,11 +12,14 @@ export async function GET() {
 
     const admin = createAdminClient()
 
-    const { data: profile } = await admin
+    const { data: profile, error } = await admin
         .from('profiles')
         .select('google_calendar_connected')
         .eq('id', auth.userId)
         .single()
+
+    // Not knowing is not the same as "not connected".
+    if (error) return NextResponse.json({ error: 'Failed to check the calendar connection' }, { status: 500 })
 
     return NextResponse.json({
         connected: profile?.google_calendar_connected ?? false,

@@ -1,13 +1,19 @@
 'use client'
 
-import { useEffect, useState, Suspense } from 'react'
+import { Suspense, useCallback, useEffect, useState, type ElementType } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { User, Shield, Phone, Building2, BadgeCheck, Mail, Calendar, Edit2, X, Check, AlertCircle, LogOut, Lock, ChevronDown, CalendarCheck, CalendarX } from 'lucide-react'
-import { formatDate } from '@/lib/utils/formatDate'
-import { supabase } from '@/lib/supabaseClient'
-import Spinner from '@/components/shared/Spinner'
+import { BadgeCheck, Building2, Calendar, CalendarCheck, CalendarX, Check, ChevronDown, Loader2, Lock, LogOut, Mail, Pencil, Phone, Shield, User, X } from 'lucide-react'
 import InlineAlert from '@/components/shared/InlineAlert'
-import { accountLabel } from '@/lib/permissions'
+import LoadFailed from '@/components/shared/LoadFailed'
+import Skeleton from '@/components/shared/Skeleton'
+import TwoStepCard from '@/components/auth/TwoStepCard'
+import { checkCurrentPassword } from '@/lib/auth/twoStepClient'
+import { Field, SectionCard, TextInput, inputClass } from '@/components/property/formFields'
+import { accountLabel, isAdmin } from '@/lib/permissions'
+import { signOutProperty } from '@/lib/property/signOut'
+import { getJson } from '@/lib/shared/getJson'
+import { supabase } from '@/lib/supabase/client'
+import { formatDate } from '@/lib/utils/formatDate'
 import type { AppType, SubscriptionTier, UserRole } from '@/lib/types/shared'
 
 interface ProfileData {
@@ -24,613 +30,289 @@ interface ProfileData {
     app_type: AppType
     subscription_tier?: SubscriptionTier | null
 }
+interface FormState { full_name: string; mobile: string; cea_registration_no: string; agency_name: string }
+type Notice = { type: 'success' | 'error'; message: string }
 
-interface FormState {
-    full_name: string
-    mobile: string
-    cea_registration_no: string
-    agency_name: string
+const toForm = (p: ProfileData): FormState => ({
+    full_name: p.full_name ?? '', mobile: p.mobile ?? '', cea_registration_no: p.cea_registration_no ?? '', agency_name: p.agency_name ?? '',
+})
+
+const CALENDAR_ERRORS: Record<string, string> = {
+    access_denied: 'You denied calendar access. Connect again to enable sync.',
+    token_exchange: 'Failed to complete Google authorisation. Please try again.',
+    no_code: 'Google did not return an authorisation code. Please try again.',
+    state_mismatch: 'That connection link wasn’t started from this page. Tap Connect here to try again.',
+    save_failed: 'Google approved, but HUB couldn’t save the connection. Please try again.',
 }
-
-interface FieldErrors {
-    full_name?: string
-    mobile?: string
-    cea_registration_no?: string
+/** What Google's connection page sent us back with, if anything. */
+function calendarNotice(params: URLSearchParams): Notice | null {
+    if (params.get('calendar') === 'connected') return { type: 'success', message: 'Google Calendar connected. Follow-up dates will now appear in your calendar.' }
+    const err = params.get('calendar_error')
+    return err ? { type: 'error', message: CALENDAR_ERRORS[err] ?? 'Google Calendar connection failed. Please try again.' } : null
 }
 
 export default function PropertyProfilePage() {
+    return <Suspense fallback={<Shell><ProfileSkeleton /></Shell>}><ProfileContent /></Suspense>
+}
+
+function Shell({ children }: { children: React.ReactNode }) {
     return (
-        <Suspense fallback={<div className="space-y-6"><PageHeader /><div className="card p-8 flex items-center justify-center"><span className="text-slate-400 text-sm">Loading…</span></div></div>}>
-            <PropertyProfileContent />
-        </Suspense>
+        <div className="max-w-2xl flex flex-col gap-5">
+            <div>
+                <h1 className="ios-page-title flex items-center gap-2"><User size={22} className="text-[#34d399]" /> Profile</h1>
+                <p className="page-subtitle">Manage your profile and account details.</p>
+            </div>
+            {children}
+        </div>
     )
 }
 
-function PropertyProfileContent() {
+function ProfileSkeleton() {
+    return (
+        <div className="flex flex-col gap-5" aria-busy="true" aria-label="Loading your profile">
+            <Skeleton height={112} radius={14} /><Skeleton height={250} radius={14} /><Skeleton height={190} radius={14} />
+        </div>
+    )
+}
+
+function ProfileContent() {
     const router = useRouter()
     const searchParams = useSearchParams()
     const [profile, setProfile] = useState<ProfileData | null>(null)
-    const [loading, setLoading] = useState(true)
-    const [error, setError] = useState<string | null>(null)
-
-    const [editing, setEditing] = useState(false)
-    const [saving, setSaving] = useState(false)
-    const [saveSuccess, setSaveSuccess] = useState(false)
+    const [failed, setFailed] = useState(false)
+    const [notice, setNotice] = useState<Notice | null>(() => calendarNotice(searchParams))
+    const [form, setForm] = useState<FormState | null>(null) // null = not editing
+    const [errors, setErrors] = useState<Partial<Record<keyof FormState, string>>>({})
     const [saveError, setSaveError] = useState<string | null>(null)
-    const [fieldErrors, setFieldErrors] = useState<FieldErrors>({})
+    const [saving, setSaving] = useState(false)
 
-    const [form, setForm] = useState<FormState>({
-        full_name: '',
-        mobile: '',
-        cea_registration_no: '',
-        agency_name: '',
-    })
-
-    const [changingPassword, setChangingPassword] = useState(false)
-    const [pwSaving, setPwSaving] = useState(false)
-    const [pwError, setPwError] = useState<string | null>(null)
-    const [pwSuccess, setPwSuccess] = useState(false)
-    const [pwForm, setPwForm] = useState({ current: '', next: '', confirm: '' })
-
-    // Google Calendar integration state
-    const [calendarConnected, setCalendarConnected] = useState(false)
-    const [calendarLoading, setCalendarLoading] = useState(false)
-    const [calendarSuccess, setCalendarSuccess] = useState<string | null>(null)
-    const [calendarError, setCalendarError] = useState<string | null>(null)
-
-    useEffect(() => {
-        fetchProfile()
-        fetchCalendarStatus()
-
-        // Handle redirect back from Google OAuth
-        const cal = searchParams.get('calendar')
-        const calErr = searchParams.get('calendar_error')
-        if (cal === 'connected') {
-            setCalendarSuccess('Google Calendar connected successfully! Follow-up dates will now appear in your calendar.')
-            // Clean up URL params
-            router.replace('/property/profile')
-        } else if (calErr) {
-            const msgs: Record<string, string> = {
-                access_denied: 'You denied calendar access. Connect again to enable sync.',
-                token_exchange: 'Failed to complete Google authorisation. Please try again.',
-                no_code: 'Google did not return an authorisation code. Please try again.',
-                state_mismatch: 'That connection link wasn’t started from this page. Tap Connect Google Calendar here to try again.',
-                save_failed: 'Google approved, but HUB couldn’t save the connection. Please try again.',
-            }
-            setCalendarError(msgs[calErr] ?? 'Google Calendar connection failed. Please try again.')
-            router.replace('/property/profile')
-        }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    const load = useCallback(() => {
+        getJson<{ data: ProfileData }>('/api/property/profile').then(j => setProfile(j.data)).catch(() => setFailed(true))
     }, [])
+    useEffect(() => { load() }, [load])
 
-    async function handleSignOut() {
-        await supabase.auth.signOut()
-        router.push('/login')
-    }
+    const fromGoogle = searchParams.has('calendar') || searchParams.has('calendar_error')
+    useEffect(() => { if (fromGoogle) router.replace('/property/profile') }, [fromGoogle, router])
 
-    async function fetchCalendarStatus() {
-        try {
-            const res = await fetch('/api/property/google/status')
-            if (res.ok) {
-                const json = await res.json()
-                setCalendarConnected(json.connected ?? false)
-            }
-        } catch {
-            // non-critical — silently ignore
-        }
-    }
+    const clearNotice = useCallback(() => setNotice(null), [])
+    const edit = (key: keyof FormState) => (v: string) => { setForm(f => f && { ...f, [key]: v }); setErrors(e => ({ ...e, [key]: undefined })) }
+    const closeEdit = () => { setForm(null); setErrors({}); setSaveError(null) }
 
-    async function handleDisconnectCalendar() {
-        setCalendarLoading(true)
-        setCalendarError(null)
-        try {
-            const res = await fetch('/api/property/google/disconnect', { method: 'POST' })
-            if (!res.ok) throw new Error('Disconnect failed')
-            setCalendarConnected(false)
-            setCalendarSuccess('Google Calendar disconnected.')
-            setTimeout(() => setCalendarSuccess(null), 4000)
-        } catch {
-            setCalendarError('Failed to disconnect. Please try again.')
-        } finally {
-            setCalendarLoading(false)
-        }
-    }
-
-    async function fetchProfile() {
-        setLoading(true)
-        setError(null)
-        try {
-            const res = await fetch('/api/property/profile')
-            if (!res.ok) throw new Error('Failed to load profile')
-            const json = await res.json()
-            setProfile(json.data)
-            setForm({
-                full_name: json.data.full_name ?? '',
-                mobile: json.data.mobile ?? '',
-                cea_registration_no: json.data.cea_registration_no ?? '',
-                agency_name: json.data.agency_name ?? '',
-            })
-        } catch {
-            setError('Unable to load your profile. Please refresh the page.')
-        } finally {
-            setLoading(false)
-        }
-    }
-
-    function openEdit() {
-        setSaveSuccess(false)
-        setSaveError(null)
-        setFieldErrors({})
-        setEditing(true)
-    }
-
-    function cancelEdit() {
-        // Reset form to current profile values
-        if (profile) {
-            setForm({
-                full_name: profile.full_name ?? '',
-                mobile: profile.mobile ?? '',
-                cea_registration_no: profile.cea_registration_no ?? '',
-                agency_name: profile.agency_name ?? '',
-            })
-        }
-        setFieldErrors({})
-        setSaveError(null)
-        setEditing(false)
-    }
-
-    async function handleSave() {
+    async function handleSave(e: React.FormEvent) {
+        e.preventDefault()
         setSaving(true)
         setSaveError(null)
-        setFieldErrors({})
-
+        setErrors({})
         try {
-            const res = await fetch('/api/property/profile', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(form),
-            })
-
-            const json = await res.json()
-
+            const res = await fetch('/api/property/profile', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(form) })
+            const json = await res.json().catch(() => null)
             if (!res.ok) {
-                if (json.fields) {
-                    setFieldErrors(json.fields)
-                } else {
-                    setSaveError(json.error ?? 'Failed to save profile')
-                }
+                if (json?.fields) setErrors(json.fields)
+                else setSaveError(json?.error ?? 'Couldn’t save your profile. Please try again.')
                 return
             }
-
             setProfile(json.data)
-            setEditing(false)
-            setSaveSuccess(true)
-            setTimeout(() => setSaveSuccess(false), 4000)
+            closeEdit()
+            setNotice({ type: 'success', message: 'Profile updated.' })
         } catch {
-            setSaveError('An unexpected error occurred. Please try again.')
+            setSaveError('Couldn’t save your profile. Check your connection and try again.')
         } finally {
             setSaving(false)
         }
     }
 
-    async function handleChangePassword(e: React.FormEvent) {
-        e.preventDefault()
-        setPwError(null)
-        if (pwForm.next.length < 6) { setPwError('New password must be at least 6 characters.'); return }
-        if (pwForm.next !== pwForm.confirm) { setPwError('New passwords do not match.'); return }
+    if (failed) return <Shell><LoadFailed message="Couldn’t load your profile." onRetry={() => { setFailed(false); load() }} /></Shell>
+    if (!profile) return <Shell><ProfileSkeleton /></Shell>
 
-        setPwSaving(true)
-        // Verify current password by re-authenticating
-        const { error: signInError } = await supabase.auth.signInWithPassword({
-            email: profile?.email ?? '',
-            password: pwForm.current,
-        })
-        if (signInError) { setPwError('Current password is incorrect.'); setPwSaving(false); return }
-
-        const { error: updateError } = await supabase.auth.updateUser({ password: pwForm.next })
-        setPwSaving(false)
-        if (updateError) { setPwError(updateError.message); return }
-
-        setPwForm({ current: '', next: '', confirm: '' })
-        setChangingPassword(false)
-        setPwSuccess(true)
-        setTimeout(() => setPwSuccess(false), 4000)
-    }
-
-    const displayName = profile?.full_name || profile?.name || profile?.email?.split('@')[0] || 'Agent'
-    const initials = displayName.charAt(0).toUpperCase()
-
-    if (loading) {
-        return (
-            <div className="space-y-6">
-                <PageHeader />
-                <div className="card p-8 flex items-center justify-center">
-                    <Spinner size="md" color="#059669" label="Loading profile…" />
-                </div>
-            </div>
-        )
-    }
-
-    if (error) {
-        return (
-            <div className="space-y-6">
-                <PageHeader />
-                <div className="card p-8 text-center">
-                    <AlertCircle size={32} className="mx-auto mb-3 text-red-400" />
-                    <p className="text-slate-600 text-sm">{error}</p>
-                    <button onClick={fetchProfile} className="mt-4 btn-primary text-sm px-4 py-2">Retry</button>
-                </div>
-            </div>
-        )
-    }
+    const displayName = profile.full_name || profile.name || profile.email?.split('@')[0] || 'Agent'
 
     return (
-        <div className="space-y-6 max-w-2xl">
-            <PageHeader />
+        <Shell>
+            {notice && <div className="-mb-4"><InlineAlert type={notice.type} message={notice.message} onDismiss={clearNotice} /></div>}
 
-            {saveSuccess && (
-                <InlineAlert type="success" message="Profile updated successfully." onDismiss={() => setSaveSuccess(false)} />
-            )}
-            {pwSuccess && (
-                <InlineAlert type="success" message="Password changed successfully." onDismiss={() => setPwSuccess(false)} />
-            )}
-            {calendarSuccess && (
-                <InlineAlert type="success" message={calendarSuccess} onDismiss={() => setCalendarSuccess(null)} />
-            )}
-            {calendarError && (
-                <InlineAlert type="error" message={calendarError} onDismiss={() => setCalendarError(null)} />
-            )}
-
-            {/* Profile Header Card */}
-            <div className="card p-6">
-                <div className="flex items-start gap-4">
-                    <div className="w-16 h-16 rounded-full flex items-center justify-center text-white text-xl font-bold shrink-0" style={{ background: '#052d4a' }}>
-                        {initials}
+            <div className="card p-5 sm:p-6 flex items-start gap-4">
+                <span className="w-14 h-14 rounded-full bg-[#059669] text-white text-xl font-bold flex items-center justify-center shrink-0">{displayName.charAt(0).toUpperCase()}</span>
+                <div className="flex-1 min-w-0">
+                    <h2 className="text-lg font-bold text-slate-800 truncate">{displayName}</h2>
+                    <p className="text-sm text-slate-500 truncate">{profile.email}</p>
+                    <div className="flex flex-wrap gap-2 mt-2">
+                        {profile.cea_registration_no && <span className="status-badge bg-emerald-50 text-emerald-700"><BadgeCheck size={11} /> CEA {profile.cea_registration_no}</span>}
+                        {profile.agency_name && <span className="status-badge bg-slate-100 text-slate-600"><Building2 size={11} /> {profile.agency_name}</span>}
                     </div>
-                    <div className="flex-1 min-w-0">
-                        <h2 className="text-lg font-bold text-slate-800 truncate">{displayName}</h2>
-                        <p className="text-sm text-slate-500 truncate">{profile?.email}</p>
-                        <div className="flex flex-wrap gap-2 mt-2">
-                            {profile?.cea_registration_no && (
-                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700">
-                                    <BadgeCheck size={11} />
-                                    CEA {profile.cea_registration_no}
-                                </span>
-                            )}
-                            {profile?.agency_name && (
-                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-600">
-                                    <Building2 size={11} />
-                                    {profile.agency_name}
-                                </span>
-                            )}
-                        </div>
-                    </div>
-                    {!editing && (
-                        <button onClick={openEdit} className="flex items-center gap-1.5 text-sm text-emerald-700 font-medium hover:text-emerald-800 transition-colors shrink-0">
-                            <Edit2 size={14} />
-                            Edit
-                        </button>
-                    )}
                 </div>
+                {!form && <button type="button" onClick={() => { setNotice(null); setForm(toForm(profile)) }} className="btn-outline btn-sm min-h-10 shrink-0"><Pencil size={13} /> Edit</button>}
             </div>
 
-            {/* Edit Form */}
-            {editing && (
-                <div className="card p-6 space-y-5">
-                    <div className="flex items-center justify-between">
-                        <h3 className="text-base font-semibold text-slate-800">Edit Profile</h3>
-                        <button onClick={cancelEdit} className="text-slate-400 hover:text-slate-600 transition-colors">
-                            <X size={18} />
-                        </button>
-                    </div>
-
-                    {saveError && (
-                        <InlineAlert type="error" message={saveError} onDismiss={() => setSaveError(null)} />
-                    )}
-
-                    <div className="grid gap-4">
-                        <FormField
-                            label="Full Name"
-                            required
-                            value={form.full_name}
-                            onChange={v => setForm(f => ({ ...f, full_name: v }))}
-                            error={fieldErrors.full_name}
-                            placeholder="e.g. Jane Tan"
-                        />
-                        <FormField
-                            label="Mobile Number"
-                            required
-                            value={form.mobile}
-                            onChange={v => setForm(f => ({ ...f, mobile: v }))}
-                            error={fieldErrors.mobile}
-                            placeholder="+65 9123 4567"
-                        />
-                        <FormField
-                            label="CEA Registration No."
-                            required
-                            value={form.cea_registration_no}
-                            onChange={v => setForm(f => ({ ...f, cea_registration_no: v }))}
-                            error={fieldErrors.cea_registration_no}
-                            placeholder="e.g. R012345A"
-                        />
-                        <FormField
-                            label="Agency Name"
-                            value={form.agency_name}
-                            onChange={v => setForm(f => ({ ...f, agency_name: v }))}
-                            placeholder="e.g. PropNex Realty"
-                        />
-                    </div>
-
-                    <div className="flex gap-3 pt-1">
-                        <button
-                            onClick={handleSave}
-                            disabled={saving}
-                            className="btn-emerald flex items-center gap-2 text-sm px-5 py-2.5"
-                            style={{ opacity: saving ? 0.7 : 1 }}
-                        >
-                            {saving ? <Spinner size="sm" color="white" label="Saving…" /> : <><Check size={14} /> Save Changes</>}
-                        </button>
-                        <button onClick={cancelEdit} disabled={saving} className="btn-ghost text-sm px-4 py-2.5">
-                            Cancel
-                        </button>
-                    </div>
-                </div>
-            )}
-
-            {/* Profile Details */}
-            {!editing && (
-                <div className="card p-6 space-y-4">
-                    <h3 className="text-sm font-semibold text-slate-500 uppercase tracking-wider">Agent Details</h3>
-                    <div className="grid gap-4">
-                        <InfoRow icon={User} label="Full Name" value={profile?.full_name} placeholder="Not set" />
-                        <InfoRow icon={Phone} label="Mobile" value={profile?.mobile} placeholder="Not set" />
-                        <InfoRow icon={BadgeCheck} label="CEA Registration" value={profile?.cea_registration_no} placeholder="Not set — required" highlight={!profile?.cea_registration_no} />
-                        <InfoRow icon={Building2} label="Agency" value={profile?.agency_name} placeholder="Not set" />
-                    </div>
-                </div>
-            )}
-
-            {/* Account Info */}
-            <div className="card p-6 space-y-4" style={{ marginTop: 4 }}>
-                <h3 className="section-label">Account</h3>
-                <div className="grid gap-4">
-                    <InfoRow icon={Mail} label="Email" value={profile?.email} />
-                    <InfoRow icon={Shield} label="Role" value={accountLabel(profile?.role, profile?.app_type, profile?.subscription_tier)} />
-                    <InfoRow icon={Calendar} label="Joined" value={profile?.joined_at ? formatDate(profile.joined_at) : null} placeholder="—" />
-                </div>
-            </div>
-
-            {/* Integrations */}
-            <div className="card p-6 space-y-4">
-                <h3 className="section-label">Integrations</h3>
-
-                <div className="flex items-center justify-between gap-4">
-                    <div className="flex items-start gap-3">
-                        <div className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0" style={{ background: '#f0fdf4' }}>
-                            {calendarConnected
-                                ? <CalendarCheck size={15} color="#059669" />
-                                : <CalendarX size={15} color="#94a3b8" />
-                            }
+            {form ? (
+                <SectionCard title="Edit Profile" icon={Pencil}>
+                    <form onSubmit={handleSave} noValidate className="flex flex-col gap-4">
+                        <div className="grid sm:grid-cols-2 gap-4">
+                            <Field label="Full Name" required error={errors.full_name}><TextInput value={form.full_name} onChange={edit('full_name')} placeholder="e.g. Jane Tan" hasError={!!errors.full_name} /></Field>
+                            <Field label="Mobile Number" required error={errors.mobile}><TextInput type="tel" value={form.mobile} onChange={edit('mobile')} placeholder="+65 9123 4567" hasError={!!errors.mobile} /></Field>
+                            <Field label="CEA Registration No." required error={errors.cea_registration_no}><TextInput value={form.cea_registration_no} onChange={edit('cea_registration_no')} placeholder="e.g. R012345A" hasError={!!errors.cea_registration_no} /></Field>
+                            <Field label="Agency Name" error={errors.agency_name}><TextInput value={form.agency_name} onChange={edit('agency_name')} placeholder="e.g. PropNex Realty" hasError={!!errors.agency_name} /></Field>
                         </div>
-                        <div>
-                            <p className="text-sm font-semibold text-slate-800">Google Calendar</p>
-                            <p className="text-xs text-slate-400 mt-0.5">
-                                {calendarConnected
-                                    ? 'Connected — follow-up dates sync to your calendar automatically.'
-                                    : 'Connect to auto-add follow-up dates to your Google Calendar.'
-                                }
-                            </p>
-                        </div>
-                    </div>
-
-                    {calendarConnected ? (
-                        <button
-                            onClick={handleDisconnectCalendar}
-                            disabled={calendarLoading}
-                            className="shrink-0 flex items-center gap-1.5 text-sm font-medium text-red-600 hover:text-red-700 transition-colors border border-red-200 rounded-lg px-3 py-2 hover:bg-red-50"
-                            style={{ opacity: calendarLoading ? 0.6 : 1 }}
-                        >
-                            {calendarLoading ? <Spinner size="sm" color="#dc2626" label="" /> : <X size={13} />}
-                            Disconnect
-                        </button>
-                    ) : (
-                        <a
-                            href="/api/property/google/auth"
-                            className="shrink-0 flex items-center gap-1.5 text-sm font-semibold text-white rounded-lg px-4 py-2 transition-colors"
-                            style={{ background: '#059669' }}
-                        >
-                            <CalendarCheck size={14} />
-                            Connect
-                        </a>
-                    )}
-                </div>
-            </div>
-
-            {/* Change Password */}
-            <div className="card overflow-hidden">
-                <button
-                    onClick={() => { setChangingPassword(v => !v); setPwError(null); setPwForm({ current: '', next: '', confirm: '' }) }}
-                    className="w-full flex items-center justify-between p-6 text-left hover:bg-slate-50 transition-colors"
-                >
-                    <div className="flex items-center gap-3">
-                        <div className="w-8 h-8 rounded-lg bg-slate-50 flex items-center justify-center">
-                            <Lock size={15} color="#64748b" />
-                        </div>
-                        <div>
-                            <p className="text-sm font-semibold text-slate-800">Change Password</p>
-                            <p className="text-xs text-slate-400 mt-0.5">Update your login password</p>
-                        </div>
-                    </div>
-                    <ChevronDown
-                        size={18}
-                        color="#94a3b8"
-                        style={{ transform: changingPassword ? 'rotate(180deg)' : 'none', transition: 'transform 0.2s' }}
-                    />
-                </button>
-
-                {changingPassword && (
-                    <form onSubmit={handleChangePassword} className="px-6 pb-6 space-y-4 border-t border-slate-100 pt-5">
-                        {pwError && (
-                            <InlineAlert type="error" message={pwError} onDismiss={() => setPwError(null)} />
-                        )}
-                        <PasswordField
-                            label="Current Password"
-                            value={pwForm.current}
-                            onChange={v => setPwForm(f => ({ ...f, current: v }))}
-                            placeholder="Enter your current password"
-                        />
-                        <PasswordField
-                            label="New Password"
-                            value={pwForm.next}
-                            onChange={v => setPwForm(f => ({ ...f, next: v }))}
-                            placeholder="At least 6 characters"
-                        />
-                        <PasswordField
-                            label="Confirm New Password"
-                            value={pwForm.confirm}
-                            onChange={v => setPwForm(f => ({ ...f, confirm: v }))}
-                            placeholder="Re-enter new password"
-                        />
-                        <div className="flex gap-3 pt-1">
-                            <button
-                                type="submit"
-                                disabled={pwSaving}
-                                className="btn-emerald flex items-center gap-2 text-sm px-5 py-2.5"
-                                style={{ opacity: pwSaving ? 0.7 : 1 }}
-                            >
-                                {pwSaving ? <Spinner size="sm" color="white" label="Saving…" /> : <><Check size={14} /> Update Password</>}
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => { setChangingPassword(false); setPwError(null) }}
-                                disabled={pwSaving}
-                                className="btn-ghost text-sm px-4 py-2.5"
-                            >
-                                Cancel
-                            </button>
+                        {saveError && <div role="alert" className="-mb-4"><InlineAlert type="error" message={saveError} onDismiss={() => setSaveError(null)} /></div>}
+                        <div className="flex gap-3">
+                            <button type="submit" disabled={saving} className="btn-emerald disabled:opacity-60">{saving ? <><Loader2 size={15} className="animate-spin" /> Saving…</> : <><Check size={15} /> Save Changes</>}</button>
+                            <button type="button" onClick={closeEdit} disabled={saving} className="btn-ghost">Cancel</button>
                         </div>
                     </form>
-                )}
-            </div>
+                </SectionCard>
+            ) : (
+                <SectionCard title="Agent Details" icon={User}>
+                    <div className="grid sm:grid-cols-2 gap-4">
+                        <Row icon={User} label="Full Name" value={profile.full_name} empty="Not set" />
+                        <Row icon={Phone} label="Mobile" value={profile.mobile} empty="Not set" />
+                        <Row icon={BadgeCheck} label="CEA Registration" value={profile.cea_registration_no} empty="Not set (required)" highlight />
+                        <Row icon={Building2} label="Agency" value={profile.agency_name} empty="Not set" />
+                    </div>
+                </SectionCard>
+            )}
 
-            {/* Sign Out */}
-            <button
-                onClick={handleSignOut}
-                className="card pressable w-full flex items-center justify-center gap-2 font-semibold"
-                style={{ padding: '14px', color: '#dc2626', cursor: 'pointer' }}
-            >
-                <LogOut size={16} />
-                Sign Out
+            <SectionCard title="Account" icon={Shield}>
+                <div className="grid sm:grid-cols-2 gap-4">
+                    <Row icon={Mail} label="Email" value={profile.email} />
+                    <Row icon={Shield} label="Plan" value={accountLabel(profile.role, profile.app_type, profile.subscription_tier)} />
+                    <Row icon={Calendar} label="Joined" value={profile.joined_at ? formatDate(profile.joined_at) : null} />
+                </div>
+            </SectionCard>
+
+            <GoogleCalendarCard onNotice={setNotice} />
+            <TwoStepCard compulsory={isAdmin(profile.role)} />
+            <PasswordCard email={profile.email ?? ''} onSaved={() => setNotice({ type: 'success', message: 'Password changed.' })} />
+
+            <button type="button" onClick={async () => { await signOutProperty(); router.push('/login') }}
+                className="card pressable w-full min-h-12 flex items-center justify-center gap-2 text-sm font-semibold text-red-600">
+                <LogOut size={16} /> Sign Out
             </button>
-        </div>
+        </Shell>
     )
 }
 
-function PageHeader() {
+function Row({ icon: Icon, label, value, empty = '—', highlight = false }: { icon: ElementType; label: string; value?: string | null; empty?: string; highlight?: boolean }) {
     return (
-        <div>
-            <h1 className="text-[28px] md:text-2xl font-extrabold tracking-tight text-[#052d4a] flex items-center gap-2">
-                <User size={26} color="#059669" />
-                Profile
-            </h1>
-            <p className="text-sm text-slate-500 mt-1">Manage your agent profile and account details.</p>
-        </div>
-    )
-}
-
-function InfoRow({
-    icon: Icon,
-    label,
-    value,
-    placeholder = '—',
-    highlight = false,
-}: {
-    icon: React.ElementType
-    label: string
-    value?: string | null
-    placeholder?: string
-    highlight?: boolean
-}) {
-    return (
-        <div className="flex items-start gap-3">
-            <div className="w-8 h-8 rounded-lg bg-slate-50 flex items-center justify-center shrink-0 mt-0.5">
-                <Icon size={15} color="#64748b" />
-            </div>
+        <div className="flex items-start gap-3 min-w-0">
+            <span className="w-9 h-9 rounded-lg bg-slate-50 flex items-center justify-center shrink-0"><Icon size={15} className="text-slate-500" /></span>
             <div className="min-w-0">
-                <p className="text-xs text-slate-400 font-medium">{label}</p>
-                {value ? (
-                    <p className="text-sm text-slate-800 font-medium truncate">{value}</p>
-                ) : (
-                    <p className={`text-sm ${highlight ? 'text-amber-600 font-medium' : 'text-slate-400'}`}>{placeholder}</p>
-                )}
+                <p className="text-xs text-slate-500 font-medium">{label}</p>
+                <p className={`text-sm wrap-anywhere ${value ? 'text-slate-800 font-medium' : highlight ? 'text-amber-700 font-medium' : 'text-slate-500'}`}>{value || empty}</p>
             </div>
         </div>
     )
 }
 
-function PasswordField({
-    label,
-    value,
-    onChange,
-    placeholder,
-}: {
-    label: string
-    value: string
-    onChange: (v: string) => void
-    placeholder?: string
-}) {
+function GoogleCalendarCard({ onNotice }: { onNotice: (n: Notice) => void }) {
+    // null = not known yet. A failed check must never read as "not connected".
+    const [connected, setConnected] = useState<boolean | null>(null)
+    const [failed, setFailed] = useState(false)
+    const [busy, setBusy] = useState(false)
+
+    const check = useCallback(() => {
+        getJson<{ connected?: boolean }>('/api/property/google/status').then(j => setConnected(!!j.connected)).catch(() => setFailed(true))
+    }, [])
+    useEffect(() => { check() }, [check])
+
+    async function disconnect() {
+        setBusy(true)
+        try {
+            const res = await fetch('/api/property/google/disconnect', { method: 'POST' })
+            if (!res.ok) throw new Error()
+            setConnected(false)
+            onNotice({ type: 'success', message: 'Google Calendar disconnected.' })
+        } catch {
+            onNotice({ type: 'error', message: 'Couldn’t disconnect Google Calendar. Please try again.' })
+        } finally {
+            setBusy(false)
+        }
+    }
+
     return (
-        <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1.5">{label}</label>
-            <input
-                type="password"
-                required
-                value={value}
-                onChange={e => onChange(e.target.value)}
-                placeholder={placeholder}
-                className="w-full px-3 py-2.5 text-sm rounded-lg border border-slate-200 bg-white outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 transition-colors"
-            />
-        </div>
+        <SectionCard title="Integrations" icon={CalendarCheck}>
+            <div className="flex items-center justify-between gap-4 flex-wrap">
+                <div className="flex items-start gap-3 flex-1 min-w-52">
+                    <span className="w-9 h-9 rounded-lg bg-emerald-50 flex items-center justify-center shrink-0">
+                        {connected ? <CalendarCheck size={16} className="text-[#059669]" /> : <CalendarX size={16} className="text-slate-400" />}
+                    </span>
+                    <div>
+                        <p className="text-sm font-semibold text-slate-800">Google Calendar</p>
+                        <p className={`text-xs mt-0.5 ${failed ? 'text-red-600' : 'text-slate-500'}`}>
+                            {failed ? 'Couldn’t check whether your calendar is connected.'
+                                : connected === null ? 'Checking…'
+                                : connected ? 'Connected. Follow-up dates sync to your calendar automatically.'
+                                : 'Connect to add follow-up dates to your Google Calendar automatically.'}
+                        </p>
+                    </div>
+                </div>
+                {failed ? <button type="button" onClick={() => { setFailed(false); check() }} className="btn-outline btn-sm min-h-10">Try again</button>
+                    : connected === true ? (
+                        <button type="button" onClick={disconnect} disabled={busy} className="min-h-10 px-3 rounded-lg border border-red-200 text-sm font-medium text-red-600 flex items-center gap-1.5 hover:bg-red-50 disabled:opacity-60">
+                            {busy ? <Loader2 size={13} className="animate-spin" /> : <X size={13} />} Disconnect
+                        </button>
+                    ) : connected === false && (
+                        // A full page visit on purpose: this address sends the agent on to Google.
+                        <a href="/api/property/google/auth" className="btn-emerald"><CalendarCheck size={14} /> Connect</a>
+                    )}
+            </div>
+        </SectionCard>
     )
 }
 
-function FormField({
-    label,
-    value,
-    onChange,
-    error,
-    placeholder,
-    required = false,
-}: {
-    label: string
-    value: string
-    onChange: (v: string) => void
-    error?: string
-    placeholder?: string
-    required?: boolean
-}) {
+const NO_PASSWORDS = { current: '', next: '', confirm: '' }
+
+function PasswordCard({ email, onSaved }: { email: string; onSaved: () => void }) {
+    const [open, setOpen] = useState(false)
+    const [form, setForm] = useState(NO_PASSWORDS)
+    const [error, setError] = useState<string | null>(null)
+    const [saving, setSaving] = useState(false)
+    const toggle = () => { setOpen(v => !v); setError(null); setForm(NO_PASSWORDS) }
+
+    async function handleSubmit(e: React.FormEvent) {
+        e.preventDefault()
+        if (form.next.length < 6) return setError('New password must be at least 6 characters.')
+        if (form.next !== form.confirm) return setError('New passwords do not match.')
+        setError(null)
+        setSaving(true)
+        try {
+            const current = await checkCurrentPassword(email, form.current)
+            if (current !== 'ok') return setError(current === 'wrong' ? 'Current password is incorrect.' : 'Couldn’t check your current password. Please try again.')
+            const { error: failed } = await supabase.auth.updateUser({ password: form.next })
+            if (failed) return setError(failed.message)
+            toggle()
+            onSaved()
+        } finally {
+            setSaving(false)
+        }
+    }
+
+    const field = (key: keyof typeof NO_PASSWORDS, label: string, placeholder: string) => (
+        <Field label={label}>
+            <input type="password" required autoComplete={key === 'current' ? 'current-password' : 'new-password'} value={form[key]} placeholder={placeholder}
+                onChange={e => setForm(f => ({ ...f, [key]: e.target.value }))} className={inputClass()} />
+        </Field>
+    )
+
     return (
-        <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1.5">
-                {label}
-                {required && <span className="text-red-500 ml-0.5">*</span>}
-            </label>
-            <input
-                type="text"
-                value={value}
-                onChange={e => onChange(e.target.value)}
-                placeholder={placeholder}
-                className={`w-full px-3 py-2.5 text-sm rounded-lg border transition-colors outline-none
-                    ${error
-                        ? 'border-red-400 bg-red-50 focus:border-red-500 focus:ring-2 focus:ring-red-200'
-                        : 'border-slate-200 bg-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100'
-                    }`}
-            />
-            {error && (
-                <p className="mt-1 text-xs text-red-600 flex items-center gap-1">
-                    <AlertCircle size={11} />
-                    {error}
-                </p>
+        <div className="card overflow-hidden">
+            <button type="button" onClick={toggle} aria-expanded={open} className="w-full flex items-center gap-3 p-5 sm:p-6 text-left hover:bg-slate-50 transition-colors">
+                <span className="w-9 h-9 rounded-lg bg-slate-50 flex items-center justify-center shrink-0"><Lock size={15} className="text-slate-500" /></span>
+                <span className="flex-1">
+                    <span className="block text-sm font-semibold text-slate-800">Change Password</span>
+                    <span className="block text-xs text-slate-500 mt-0.5">Update your login password</span>
+                </span>
+                <ChevronDown size={18} className={`text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} />
+            </button>
+            {open && (
+                <form onSubmit={handleSubmit} className="px-5 sm:px-6 pb-6 pt-5 border-t border-slate-100 flex flex-col gap-4">
+                    {field('current', 'Current Password', 'Enter your current password')}
+                    {field('next', 'New Password', 'At least 6 characters')}
+                    {field('confirm', 'Confirm New Password', 'Re-enter new password')}
+                    {error && <div role="alert" className="-mb-4"><InlineAlert type="error" message={error} onDismiss={() => setError(null)} /></div>}
+                    <div className="flex gap-3">
+                        <button type="submit" disabled={saving} className="btn-emerald disabled:opacity-60">{saving ? <><Loader2 size={15} className="animate-spin" /> Saving…</> : <><Check size={15} /> Update Password</>}</button>
+                        <button type="button" onClick={toggle} disabled={saving} className="btn-ghost">Cancel</button>
+                    </div>
+                </form>
             )}
         </div>
     )

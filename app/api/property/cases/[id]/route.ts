@@ -22,6 +22,12 @@ export async function GET(
         .eq('id', id)
         .single()
 
+    // Only "no such row" (or a malformed id) is a 404. Anything else is an outage,
+    // and must not tell the agent their case is gone.
+    if (error && !['PGRST116', '22P02'].includes(error.code)) {
+        console.error('Case GET error:', error)
+        return NextResponse.json({ error: 'Failed to load this case' }, { status: 500 })
+    }
     if (error || !caseData) {
         return NextResponse.json({ error: 'Case not found' }, { status: 404 })
     }

@@ -16,7 +16,8 @@ import { Profile, CreateUserInput, UpdateUserInput, AgentInvite } from '@/lib/ty
 import Modal from '@/components/shared/Modal'
 import InlineAlert from '@/components/shared/InlineAlert'
 import Spinner from '@/components/shared/Spinner'
-import { Plus, Search, Edit2, User, Shield, Mail, Calendar, Lock, Link2, Copy, Ban, Check } from 'lucide-react'
+import { askConfirm } from '@/components/shared/ConfirmDialog'
+import { Plus, Search, Edit2, User, Shield, Mail, Calendar, Lock, Link2, Copy, Ban, Check, ShieldCheck, ShieldOff } from 'lucide-react'
 
 export default function AdminUsersPage() {
     const router = useRouter()
@@ -201,6 +202,28 @@ export default function AdminUsersPage() {
         setIsSubmitting(false)
     }
 
+    const handleResetTwoStep = async (p: Profile) => {
+        const who = p.name || p.email || 'this user'
+        if (!(await askConfirm({
+            title: `Reset two-step login for ${who}?`,
+            message: 'Only do this if you are sure it is them asking, for example on a call. Their authenticator app stops working and their password alone will sign them in until they set it up again. They and every admin get an email.',
+            confirmLabel: 'Reset two-step login', tone: 'danger',
+        }))) return
+        try {
+            const res = await fetch('/api/admin/reset-two-step', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: p.id }) })
+            const data = await res.json().catch(() => ({}))
+            if (!res.ok) setPageAlert({ type: 'error', message: data.error || 'Couldn’t reset two-step login.' })
+            else {
+                setPageAlert(data.emailed
+                    ? { type: 'success', message: `Two-step login reset for ${who}.` }
+                    : { type: 'error', message: `Two-step login was reset for ${who}, but not every notice email went out. Tell them yourself.` })
+                loadProfiles()
+            }
+        } catch {
+            setPageAlert({ type: 'error', message: 'Couldn’t reach HUB. Check the list before trying again.' })
+        }
+    }
+
     const handleEditUser = async (e: React.FormEvent) => {
         e.preventDefault()
         setIsSubmitting(true)
@@ -383,6 +406,8 @@ export default function AdminUsersPage() {
                                             {isAdmin(p.role) && <Shield size={10} className="shrink-0" />}
                                             {isAdmin(p.role) ? 'Admin' : 'Agent'}
                                         </span>
+                                        {p.two_step && <span className="mt-1.5 flex items-center gap-1 text-xs font-medium text-emerald-700"><ShieldCheck size={12} /> Two-step on</span>}
+                                        {p.two_step === false && isAdmin(p.role) && <span className="mt-1.5 flex items-center gap-1 text-xs font-medium text-amber-700"><ShieldOff size={12} /> Two-step off</span>}
                                     </td>
                                     <td className="p-4">
                                         <div className="flex items-center gap-1.5">
@@ -412,6 +437,12 @@ export default function AdminUsersPage() {
                                     </td>
                                     <td className="p-4 text-right">
                                         <div className="flex items-center justify-end gap-1">
+                                            {p.two_step && p.id !== myId && (
+                                                <button onClick={() => handleResetTwoStep(p)} title="Reset two-step login (lost phone)" aria-label={`Reset two-step login for ${p.name || p.email}`}
+                                                    className="p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-all">
+                                                    <ShieldOff size={16} />
+                                                </button>
+                                            )}
                                             <button
                                                 onClick={() => {
                                                     setResetTarget({ id: p.id, name: p.name || p.email || 'User' })

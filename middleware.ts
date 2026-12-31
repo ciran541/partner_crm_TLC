@@ -3,6 +3,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { canAccessAdmin, getSafeRoute } from '@/lib/permissions'
 import type { AppType, UserRole } from '@/lib/types/shared'
 import { checkSingleSession, type ActiveSession } from '@/lib/auth/singleSession'
+import { checkTwoStep, TWO_STEP_PATH, type TwoStepProfile } from '@/lib/auth/twoStep'
 
 /**
  * Edge auth gate + session refresh for the Premium (/premium) and property apps and
@@ -18,13 +19,16 @@ import { checkSingleSession, type ActiveSession } from '@/lib/auth/singleSession
  * Also enforces account activation: disabled/pending accounts are bounced with
  * ?reason=suspended.
  *
+ * Two-step login (lib/auth/twoStep.ts): a session that still owes its code, or
+ * an account that must set one up first, goes to /two-step.
+ *
  * Agents are signed in on one device at a time (lib/auth/singleSession.ts):
  * the most recent sign-in becomes the active session and signs the others out;
  * an older session that still reaches a page is signed out here and sent to
  * /login?reason=elsewhere. Admins are exempt.
  */
 
-type ProfileGuard = ActiveSession & { status: string; role: UserRole; app_type: AppType }
+type ProfileGuard = ActiveSession & TwoStepProfile & { status: string; role: UserRole; app_type: AppType }
 
 async function fetchProfileGuard(userId: string): Promise<ProfileGuard | null> {
     try {
@@ -108,6 +112,15 @@ export async function middleware(request: NextRequest) {
             const url = request.nextUrl.clone()
             url.pathname = '/login'
             url.search = '?reason=suspended'
+            return redirectTo(url)
+        }
+
+        // Before the single-session check, so a stolen password can't sign the
+        // real person's device out.
+        if (isProtected && await checkTwoStep(supabase, user, profile) !== 'ok') {
+            const url = request.nextUrl.clone()
+            url.pathname = TWO_STEP_PATH
+            url.search = `?next=${encodeURIComponent(pathname + request.nextUrl.search)}`
             return redirectTo(url)
         }
 

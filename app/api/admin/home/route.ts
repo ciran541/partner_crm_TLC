@@ -5,6 +5,7 @@ import { todaySgt } from '@/lib/insurance/promotions'
 import { addDays } from '@/lib/insurance/followUps'
 import { isSoraStale } from '@/lib/insurance/rateSchedule'
 import { loadOrgSettings, orgIdOfUser } from '@/lib/settings/server'
+import { recheckReason, watchedUrls } from '@/lib/insurance/knowledgeRecheck'
 import { jobHealth, type CronStatusRow } from '@/lib/cron/jobs'
 
 export const dynamic = 'force-dynamic'
@@ -20,7 +21,7 @@ export async function GET() {
     const today = todaySgt()
     const head = { count: 'exact' as const, head: true }
 
-    const [settings, queue, overview, health, reports, drafts, gaps, invites, promos, sora, promoDrafts, officialPages, officialDrafts, jobs] = await Promise.all([
+    const [settings, queue, overview, health, reports, drafts, gaps, invites, promos, sora, promoDrafts, officialPages, officialDrafts, jobs, liveArticles, readPages] = await Promise.all([
         orgIdOfUser(auth.userId).then(org => loadOrgSettings(org)).then(r => r.settings),
         db.rpc('finance_queue'),
         db.rpc('finance_overview'),
@@ -35,11 +36,14 @@ export async function GET() {
         db.from('official_pages').select('id', head).in('status', ['changed', 'failed', 'blocked']),
         db.from('knowledge_articles').select('id', head).eq('status', 'draft').not('official_page_id', 'is', null),
         db.rpc('cron_job_status'),
+        db.from('knowledge_articles').select('status, source, checked_on, source_changed_at, official_page_id').eq('status', 'published').limit(1000),
+        db.from('official_pages').select('url, status'),
     ])
-    for (const r of [queue, overview, health, reports, drafts, gaps, invites, promos, sora, promoDrafts, officialPages, officialDrafts, jobs]) {
+    for (const r of [queue, overview, health, reports, drafts, gaps, invites, promos, sora, promoDrafts, officialPages, officialDrafts, jobs, liveArticles, readPages]) {
         if (r.error) console.error('[admin/home]', r.error)
     }
     const count = (r: { error: unknown; count: number | null }) => (r.error ? null : r.count ?? 0)
+    const watched = watchedUrls(readPages.data ?? [])
     return NextResponse.json({
         today,
         queue: queue.error ? null : queue.data,
@@ -49,6 +53,7 @@ export async function GET() {
         todo: {
             reports: count(reports), packageDrafts: count(drafts), promoDrafts: count(promoDrafts), gaps: count(gaps), invites: count(invites),
             officialPages: count(officialPages), officialDrafts: count(officialDrafts),
+            rechecks: liveArticles.error || readPages.error ? null : (liveArticles.data ?? []).filter(a => recheckReason(a, watched, today)).length,
             promosEnding: promos.error ? null : promos.data,
             sora: sora.error ? null : { date: sora.data?.value_date ?? null, stale: !sora.data || isSoraStale(sora.data.value_date, settings.soraStaleAfterDays) },
         },

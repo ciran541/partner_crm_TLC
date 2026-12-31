@@ -9,6 +9,8 @@ import Spinner from '@/components/shared/Spinner'
 import InlineAlert from '@/components/shared/InlineAlert'
 import { saveLinkedAccount } from '@/lib/auth/accountSwitcher'
 import { homeRoute, isAdmin } from '@/lib/permissions'
+import { twoStepUrl } from '@/lib/auth/twoStep'
+import { needsTwoStepCode } from '@/lib/auth/twoStepClient'
 
 /**
  * The ONE login page for every plan (Premium, Basic, Starter) and for admins.
@@ -97,6 +99,12 @@ function LoginInner() {
             if (profile.status === 'disabled') {
                 await supabase.auth.signOut()
                 throw new Error(SUSPENDED)
+            }
+
+            // Password accepted, code still owed. The rest of sign-in happens after it.
+            if (await needsTwoStepCode()) {
+                router.push(twoStepUrl(homeRoute(profile.role, profile.app_type, profile.subscription_tier)))
+                return
             }
 
             // Agents are signed in on one device at a time: this signs out their

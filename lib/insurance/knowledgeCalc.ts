@@ -48,7 +48,7 @@ const FIELDS: Record<CalcKind, { title: string; fields: CalcField[] }> = {
 export function detectCalc(question: string): CalcKind | null {
     const q = question.toLowerCase()
     // The calculators behind these need far more than a question can hold.
-    if (/decoupl|equity|cash[\s-]?out|divorce|commercial|industrial|pledge|show fund/.test(q)) return null
+    if (/decoupl|equity|cash[\s-]?out|divorce|commercial|industrial|pledge|show fund|bridging/.test(q)) return null
     const asksAmount = /how much|calculate|work out|compute|amount|what('?s| is| will)?\b.*\b(fee|payable)/.test(q)
     const hasFigure = /\d/.test(q.replace(/\b(1st|2nd|3rd|[13]m sora)\b/g, ''))
 

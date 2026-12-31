@@ -28,8 +28,8 @@ const TEXT: Record<Mode, { intro: string; empty: string; action: (n: number) => 
         done: n => `${n} published.`,
     },
     check: {
-        intro: "Agents already get these, but nobody has confirmed them against their source. Review them one by one, or tick the ones you've checked.",
-        empty: 'Every live article has been checked.',
+        intro: "Agents already get these. Their official page changed, their last check has run out, or nobody has checked them yet. Review them one by one, or tick the ones you've checked. If the page changed, open the article.",
+        empty: 'Every live article is checked and up to date.',
         action: n => `Mark ${n} as checked`,
         confirm: n => ({
             title: `Mark ${n} article${n === 1 ? '' : 's'} as checked?`,
@@ -50,7 +50,9 @@ export function ArticleMeta({ a }: { a: KnowledgeArticle }) {
                 : a.status === 'draft' && <span className="font-semibold rounded-full bg-slate-100 text-slate-600 px-2 py-0.5">Draft</span>}
             {a.official_page_id && <span className="font-semibold rounded-full bg-sky-50 text-sky-800 px-2 py-0.5">From {officialName(a.source) ?? 'official'} page</span>}
             {a.checked_on
-                ? <span className="inline-flex items-center gap-1 text-emerald-700"><CheckCircle2 size={13} /> Checked {a.checked_on}</span>
+                ? a.recheck === 'due'
+                    ? <span className="inline-flex items-center gap-1 text-amber-700"><CircleAlert size={13} /> Check again: last checked {a.checked_on}</span>
+                    : <span className="inline-flex items-center gap-1 text-emerald-700"><CheckCircle2 size={13} /> Checked {a.checked_on}</span>
                 : <span className="inline-flex items-center gap-1 text-amber-700"><CircleAlert size={13} /> Not checked</span>}
             <span className="truncate max-w-56">{host ?? 'No source'}</span>
         </span>

@@ -24,11 +24,15 @@ export async function GET() {
             return NextResponse.json({ error: profileError.message }, { status: 500 })
         }
 
+        // Who has two-step login on. Unknown (null) rather than "off" if it can't be read.
+        const twoStep = await supabaseAdmin.rpc('two_step_users')
+        const twoStepIds = twoStep.error ? null : new Set((twoStep.data as { user_id: string }[]).map(r => r.user_id))
+
         // 2. Get all Auth Users
         const {
             data: { users },
             error: authError,
-        } = await supabaseAdmin.auth.admin.listUsers()
+        } = await supabaseAdmin.auth.admin.listUsers({ perPage: 1000 }) // the default is only 50
 
         if (authError) {
             return NextResponse.json({ error: authError.message }, { status: 500 })
@@ -46,6 +50,7 @@ export async function GET() {
                 subscription_tier: p.subscription_tier ?? 'standard',
                 created_at: p.created_at,
                 email: authUser?.email || 'Unknown',
+                two_step: twoStepIds ? twoStepIds.has(p.id) : null,
             }
         })
 

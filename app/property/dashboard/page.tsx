@@ -1,302 +1,113 @@
 'use client'
 
 import { useRouter } from 'next/navigation'
-import {
-    Briefcase, BadgeCheck, Clock, ArrowRight, AlertCircle,
-    Plus, Activity, DollarSign,
-} from 'lucide-react'
+import { Activity, ArrowRight, BadgeCheck, Briefcase, Clock, LayoutDashboard, Plus } from 'lucide-react'
 import StatsCard from '@/components/shared/StatsCard'
-import CommissionHero from '@/components/property/CommissionHero'
 import UrgencyBanner from '@/components/shared/UrgencyBanner'
 import Skeleton from '@/components/shared/Skeleton'
 import EmptyState from '@/components/shared/EmptyState'
+import CommissionHero from '@/components/property/CommissionHero'
+import CasesLoadNotice from '@/components/property/CasesLoadNotice'
 import { formatDate } from '@/lib/utils/formatDate'
-import { formatCurrency } from '@/lib/utils/formatCurrency'
+import { daysFromTodaySgt, todaySgt } from '@/lib/shared/dates'
 import { useCases } from '@/lib/property/useCases'
-import type { PropertyCase, PropertyCaseStatus, PropertyCaseType } from '@/lib/types/property'
-
-const STATUS_CONFIG: Record<PropertyCaseStatus, { label: string; color: string; bg: string }> = {
-    draft: { label: 'Draft', color: '#64748b', bg: '#f1f5f9' },
-    submitted: { label: 'Submitted', color: '#3b82f6', bg: '#eff6ff' },
-    paid: { label: 'Paid', color: '#16a34a', bg: '#f0fdf4' },
-    rejected: { label: 'Rejected', color: '#dc2626', bg: '#fef2f2' },
-    opportunity_due: { label: 'Opportunity Due', color: '#ea580c', bg: '#fff7ed' },
-}
-
-const CASE_TYPE_LABELS: Record<PropertyCaseType, string> = {
-    new_purchase: 'New Purchase',
-    refinance: 'Refinance',
-    decoupling: 'Decoupling',
-    equity: 'Equity',
-}
-
-const INACTIVE_STATUSES: PropertyCaseStatus[] = ['paid', 'rejected']
-
-function computeStats(cases: PropertyCase[]) {
-    const today = new Date()
-    const in90Days = new Date(today)
-    in90Days.setDate(in90Days.getDate() + 90)
-
-    return {
-        total: cases.length,
-        active: cases.filter(c => !INACTIVE_STATUSES.includes(c.status)).length,
-        submitted: cases.filter(c => c.status === 'submitted').length,
-        expiring: cases.filter(c => {
-            const dateStr = c.lockin_confirmed_date
-            if (!dateStr) return false
-            const d = new Date(dateStr)
-            return d >= today && d <= in90Days
-        }).length,
-        opportunityDue: cases.filter(c => c.status === 'opportunity_due').length,
-    }
-}
-
-function computeEarnings(cases: PropertyCase[]) {
-    const relevant = cases.filter(c => c.agent_commission_amount)
-    return {
-        total: relevant.reduce((sum, c) => sum + (c.agent_commission_amount ?? 0), 0),
-        pending: cases.filter(c => c.commission_status === 'pending').reduce((sum, c) => sum + (c.agent_commission_amount ?? 0), 0),
-        confirmed: cases.filter(c => c.commission_status === 'confirmed').reduce((sum, c) => sum + (c.agent_commission_amount ?? 0), 0),
-        paid: cases.filter(c => c.commission_status === 'paid').reduce((sum, c) => sum + (c.agent_commission_amount ?? 0), 0),
-    }
-}
+import { CASE_TYPE_LABELS, STATUS_CONFIG, caseCounts, earningsOf, money } from '@/lib/property/caseDisplay'
 
 export default function PropertyDashboardPage() {
     const router = useRouter()
-    const { cases, loading, error } = useCases()
+    const { cases, loading, complete, error, outOfDate, refresh } = useCases()
 
-    const stats = computeStats(cases)
-    const earnings = computeEarnings(cases)
-    const recentCases = cases.slice(0, 5)
-
-    // Greeting
-    const hour = new Date().getHours()
-    const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening'
+    // Totals only once every case is in; until then a dash.
+    const counts = complete ? caseCounts(cases, todaySgt(), daysFromTodaySgt(90)) : null
+    const show = (n?: number) => n ?? '–'
 
     return (
-        <div style={{ maxWidth: 1200, margin: '0 auto' }}>
-            {/* Page header */}
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 24 }}>
+        <div className="flex flex-col gap-5">
+            <div className="flex items-start justify-between gap-3">
                 <div>
-                    <h1 className="ios-page-title">{greeting}</h1>
-                    <p style={{ fontSize: 14, color: '#64748b', marginTop: 4 }}>Here&apos;s your case and earnings overview.</p>
+                    <h1 className="ios-page-title flex items-center gap-2"><LayoutDashboard size={22} className="text-[#34d399]" /> Dashboard</h1>
+                    <p className="page-subtitle">Your cases and earnings at a glance.</p>
                 </div>
-                <button
-                    onClick={() => router.push('/property/cases/new')}
-                    className="btn-emerald btn-sm"
-                    style={{ flexShrink: 0 }}
-                >
-                    <Plus size={15} />
-                    New Case
+                <button type="button" onClick={() => router.push('/property/cases/new')} className="btn-emerald btn-lg shrink-0">
+                    <Plus size={16} /> New Case
                 </button>
             </div>
 
-            {loading && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-                    <Skeleton height={150} radius={14} />
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 14 }} className="lg:grid-cols-4">
-                        {[0, 1, 2, 3].map(i => <Skeleton key={i} height={92} radius={14} />)}
-                    </div>
-                    <Skeleton height={260} radius={14} />
-                </div>
-            )}
+            <CasesLoadNotice error={error} outOfDate={outOfDate} complete={complete} onRetry={refresh} />
 
-            {error && (
-                <div className="card" style={{ padding: '16px 20px', display: 'flex', alignItems: 'center', gap: 10, color: '#dc2626', fontSize: 14 }}>
-                    <AlertCircle size={16} style={{ flexShrink: 0 }} />
-                    {error}
+            {loading && (
+                <div className="flex flex-col gap-5" aria-busy="true" aria-label="Loading your dashboard">
+                    <Skeleton height={210} radius={14} />
+                    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+                        {[0, 1, 2, 3].map(i => <Skeleton key={i} height={140} radius={14} />)}
+                    </div>
+                    <Skeleton height={300} radius={14} />
                 </div>
             )}
 
             {!loading && !error && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-                    {/* Commission Hero — money first */}
+                <>
                     <CommissionHero
-                        total={earnings.total}
-                        pending={earnings.pending}
-                        confirmed={earnings.confirmed}
-                        paid={earnings.paid}
-                        onViewEarnings={() => router.push('/property/earnings')}
-                    />
-
-                    {/* Stats grid */}
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 14 }}
-                        className="lg:grid-cols-4">
-                        <StatsCard
-                            title="Active Cases"
-                            value={stats.active}
-                            icon={Activity}
-                            color="#03a9e7"
-                            onClick={() => router.push('/property/cases')}
-                        />
-                        <StatsCard
-                            title="Submitted"
-                            value={stats.submitted}
-                            icon={BadgeCheck}
-                            color="#3b82f6"
-                            onClick={() => router.push('/property/cases?status=submitted')}
-                        />
-                        <StatsCard
-                            title="Lock-ins Expiring"
-                            value={stats.expiring}
-                            icon={Clock}
-                            color="#f59e0b"
-                            subtitle="within 90 days"
-                            variant="alert"
-                        />
-                        <StatsCard
-                            title="Total Cases"
-                            value={stats.total}
-                            icon={Briefcase}
-                            color="#94a3b8"
-                            onClick={() => router.push('/property/cases')}
-                        />
-                    </div>
-
-                    {/* Urgency banner */}
-                    <UrgencyBanner
-                        count={stats.opportunityDue}
-                        onAction={() => router.push('/property/cases?status=opportunity_due')}
-                        actionLabel="View Cases"
-                    />
-
-                    {/* Bottom two-column */}
-                    <div style={{ display: 'grid', gap: 20 }} className="lg:grid-cols-3">
-                        {/* Recent Cases */}
-                        <div className="card lg:col-span-2" style={{ padding: 24 }}>
-                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 18 }}>
-                                <span className="section-label">Recent Cases</span>
-                                <button
-                                    onClick={() => router.push('/property/cases')}
-                                    style={{
-                                        display: 'inline-flex', alignItems: 'center', gap: 5,
-                                        background: 'none', border: 'none', cursor: 'pointer',
-                                        color: '#059669', fontSize: 12, fontWeight: 600,
-                                    }}
-                                >
-                                    View all <ArrowRight size={12} />
-                                </button>
-                            </div>
-
-                            {recentCases.length === 0 ? (
-                                <EmptyState
-                                    icon={Briefcase}
-                                    iconColor="#059669"
-                                    title="No cases yet"
-                                    description="Submit your first mortgage case to start tracking your commission."
-                                    action={{ label: 'Submit First Case', onClick: () => router.push('/property/cases/new') }}
-                                />
-                            ) : (
-                                <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                                    {recentCases.map(c => {
-                                        const badge = STATUS_CONFIG[c.status]
-                                        return (
-                                            <button
-                                                key={c.id}
-                                                onClick={() => router.push(`/property/cases/${c.id}`)}
-                                                className="pressable"
-                                                style={{
-                                                    display: 'flex', alignItems: 'center', gap: 12,
-                                                    padding: '10px 12px', borderRadius: 10,
-                                                    background: 'none', border: 'none', cursor: 'pointer',
-                                                    textAlign: 'left', width: '100%',
-                                                }}
-                                                onMouseEnter={e => (e.currentTarget.style.background = '#f8fafc')}
-                                                onMouseLeave={e => (e.currentTarget.style.background = 'none')}
-                                            >
-                                                <div style={{ flex: 1, minWidth: 0 }}>
-                                                    <p style={{ fontSize: 14, fontWeight: 600, color: '#0f172a', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                                                        {c.client_name}
-                                                    </p>
-                                                    <p style={{ fontSize: 12, color: '#94a3b8', marginTop: 2 }}>
-                                                        {CASE_TYPE_LABELS[c.case_type]} · {formatDate(c.created_at)}
-                                                    </p>
-                                                </div>
-                                                {c.agent_commission_amount ? (
-                                                    <p style={{ fontSize: 15, fontWeight: 700, color: '#059669', flexShrink: 0 }}>
-                                                        {formatCurrency(c.agent_commission_amount)}
-                                                    </p>
-                                                ) : null}
-                                                <span
-                                                    className="status-badge"
-                                                    style={{ color: badge.color, background: badge.bg, flexShrink: 0 }}
-                                                >
-                                                    {badge.label}
-                                                </span>
-                                                <ArrowRight size={14} color="#cbd5e1" style={{ flexShrink: 0 }} />
-                                            </button>
-                                        )
-                                    })}
-                                </div>
-                            )}
-                        </div>
-
-                        {/* Quick actions */}
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-                            <div
-                                className="card"
-                                style={{
-                                    padding: 24,
-                                    background: 'linear-gradient(135deg, #059669 0%, #065f46 100%)',
-                                    display: 'flex', flexDirection: 'column', gap: 16,
-                                }}
-                            >
-                                <div style={{
-                                    width: 42, height: 42, borderRadius: 11,
-                                    background: 'rgba(255,255,255,0.18)',
-                                    display: 'flex', alignItems: 'center', justifyContent: 'center',
-                                }}>
-                                    <Plus size={20} color="white" />
-                                </div>
-                                <div>
-                                    <h3 style={{ fontSize: 15, fontWeight: 700, color: 'white' }}>Submit a New Case</h3>
-                                    <p style={{ fontSize: 13, color: '#d1fae5', marginTop: 5, lineHeight: 1.5 }}>
-                                        Upload a mortgage opportunity to start tracking commission.
-                                    </p>
-                                </div>
-                                <button
-                                    onClick={() => router.push('/property/cases/new')}
-                                    className="pressable"
-                                    style={{
-                                        display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
-                                        width: '100%', padding: '12px 0', borderRadius: 9,
-                                        background: 'white', color: '#065f46',
-                                        fontSize: 13, fontWeight: 700, border: 'none', cursor: 'pointer',
-                                    }}
-                                    onMouseEnter={e => (e.currentTarget.style.background = '#ecfdf5')}
-                                    onMouseLeave={e => (e.currentTarget.style.background = 'white')}
-                                >
-                                    New Case <ArrowRight size={14} />
-                                </button>
-                            </div>
-
-                            <button
-                                onClick={() => router.push('/property/earnings')}
-                                className="card"
-                                style={{
-                                    padding: '18px 20px',
-                                    display: 'flex', alignItems: 'center', gap: 14,
-                                    background: 'none', border: '1px solid #e2e8f0',
-                                    cursor: 'pointer', textAlign: 'left', width: '100%',
-                                    transition: 'box-shadow 0.2s',
-                                }}
-                            >
-                                <div style={{
-                                    width: 38, height: 38, borderRadius: 10,
-                                    background: '#f0fdf4',
-                                    display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
-                                }}>
-                                    <DollarSign size={18} color="#059669" />
-                                </div>
-                                <div style={{ flex: 1 }}>
-                                    <p style={{ fontSize: 13, fontWeight: 600, color: '#0f172a' }}>View Earnings</p>
-                                    <p style={{ fontSize: 12, color: '#94a3b8', marginTop: 2 }}>Track all your commission payouts</p>
-                                </div>
-                                <ArrowRight size={14} color="#cbd5e1" />
+                        earnings={complete ? earningsOf(cases) : null}
+                        action={
+                            <button type="button" onClick={() => router.push('/property/earnings')}
+                                className="min-h-10 inline-flex items-center gap-1.5 text-sm font-bold text-[#059669]">
+                                View Earnings <ArrowRight size={14} />
                             </button>
-                        </div>
+                        }
+                    />
+
+                    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+                        <StatsCard title="Active Cases" value={show(counts?.active)} icon={Activity} color="#059669" onClick={() => router.push('/property/cases')} />
+                        <StatsCard title="Submitted" value={show(counts?.submitted)} icon={BadgeCheck} color="#3b82f6" onClick={() => router.push('/property/cases?status=submitted')} />
+                        <StatsCard title="Lock-ins Expiring" value={show(counts?.expiring)} icon={Clock} color="#f59e0b" subtitle="within 90 days" variant="alert" />
+                        <StatsCard title="Total Cases" value={show(counts?.total)} icon={Briefcase} color="#64748b" onClick={() => router.push('/property/cases')} />
                     </div>
-                </div>
+
+                    {!!counts?.opportunityDue && (
+                        <div className="-mb-5">
+                            <UrgencyBanner count={counts.opportunityDue} actionLabel="View Cases"
+                                onAction={() => router.push('/property/cases?status=opportunity_due')} />
+                        </div>
+                    )}
+
+                    {cases.length === 0 ? (
+                        <EmptyState icon={Briefcase} iconColor="#059669" title="No cases yet"
+                            description="Submit your first mortgage case to start tracking your commission."
+                            action={{ label: 'Submit First Case', onClick: () => router.push('/property/cases/new') }} />
+                    ) : (
+                        <section className="card p-4 sm:p-5">
+                            <div className="flex items-center justify-between gap-3 mb-2">
+                                <h2 className="text-base font-bold text-[#052d4a]">Recent cases</h2>
+                                <button type="button" onClick={() => router.push('/property/cases')}
+                                    className="min-h-10 inline-flex items-center gap-1.5 text-sm font-bold text-[#059669]">
+                                    View all <ArrowRight size={14} />
+                                </button>
+                            </div>
+                            <ul className="divide-y divide-slate-100">
+                                {cases.slice(0, 5).map(c => {
+                                    const badge = STATUS_CONFIG[c.status]
+                                    return (
+                                        <li key={c.id}>
+                                            <button type="button" onClick={() => router.push(`/property/cases/${c.id}`)}
+                                                className="pressable w-full min-h-15 py-2.5 px-2 -mx-2 rounded-lg flex items-center gap-3 text-left hover:bg-slate-50" style={{ width: 'calc(100% + 16px)' }}>
+                                                <span className="flex-1 min-w-0">
+                                                    <span className="block text-sm font-semibold text-slate-800 truncate">{c.client_name}</span>
+                                                    <span className="block text-xs text-slate-500 mt-0.5 truncate">{CASE_TYPE_LABELS[c.case_type]} · {formatDate(c.created_at)}</span>
+                                                </span>
+                                                {c.agent_commission_amount ? (
+                                                    <span className="hidden sm:block text-sm font-bold text-[#059669] shrink-0">{money(c.agent_commission_amount)}</span>
+                                                ) : null}
+                                                <span className="status-badge shrink-0" style={{ color: badge.color, background: badge.bg }}>{badge.label}</span>
+                                                <ArrowRight size={14} className="text-slate-300 shrink-0" />
+                                            </button>
+                                        </li>
+                                    )
+                                })}
+                            </ul>
+                        </section>
+                    )}
+                </>
             )}
         </div>
     )

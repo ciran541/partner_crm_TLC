@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { isAdmin } from '@/lib/permissions'
 import type { UserRole } from '@/lib/types/shared'
+import { jwtClaims } from '@/lib/auth/jwtClaims'
 
 /**
  * One device at a time for agents, enforced on the server (audit 6.7).
@@ -31,23 +32,16 @@ export interface SessionFacts {
 
 /** The session id and sign-in time from a Supabase access token (already verified by getUser()). */
 export function sessionFacts(accessToken: string | null | undefined): SessionFacts | null {
-    if (!accessToken) return null
-    try {
-        const part = accessToken.split('.')[1]
-        if (!part) return null
-        const b64 = part.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(part.length / 4) * 4, '=')
-        const claims = JSON.parse(atob(b64)) as { session_id?: unknown; amr?: { timestamp?: unknown }[] }
-        const sessionId = typeof claims.session_id === 'string' ? claims.session_id : null
-        // amr = how and when this session authenticated (password, recovery link, …).
-        // Token refreshes keep it, unlike iat, so it's the session's sign-in time.
-        const times = (Array.isArray(claims.amr) ? claims.amr : [])
-            .map(a => Number(a?.timestamp))
-            .filter(t => Number.isFinite(t) && t > 0)
-        if (!sessionId || times.length === 0) return null
-        return { sessionId, authAt: Math.max(...times) * 1000 }
-    } catch {
-        return null
-    }
+    const claims = jwtClaims(accessToken)
+    if (!claims) return null
+    const sessionId = typeof claims.session_id === 'string' ? claims.session_id : null
+    // amr = how and when this session authenticated (password, recovery link, …).
+    // Token refreshes keep it, unlike iat, so it's the session's sign-in time.
+    const times = (Array.isArray(claims.amr) ? claims.amr as { timestamp?: unknown }[] : [])
+        .map(a => Number(a?.timestamp))
+        .filter(t => Number.isFinite(t) && t > 0)
+    if (!sessionId || times.length === 0) return null
+    return { sessionId, authAt: Math.max(...times) * 1000 }
 }
 
 export interface ActiveSession {

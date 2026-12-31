@@ -1,4 +1,4 @@
-import { NextResponse } from 'next/server'
+import { NextResponse, after } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getServerUser } from '@/lib/auth/getUser'
 import { canAccessInsurance, isAdmin } from '@/lib/permissions'
@@ -8,6 +8,7 @@ import { exactMatch } from '@/lib/insurance/knowledgeRank'
 import { loadPublished, rankPublished } from '@/lib/insurance/retrieveKnowledge'
 import { CALC_KINDS, detectCalc, runCalc, type CalcKind, type CalcValues } from '@/lib/insurance/knowledgeCalc'
 import { detectLive, runLive } from '@/lib/insurance/knowledgeLive'
+import { shouldCount, type AskKind } from '@/lib/insurance/knowledgeUsage'
 import { rateLimitUser } from '@/lib/rateLimit'
 import { guardDataRead } from '@/lib/security/dataReads'
 import { settingsFor } from '@/lib/settings/server'
@@ -33,32 +34,48 @@ export async function POST(request: Request) {
     } catch { /* handled below */ }
     if (question.length < 2) return NextResponse.json({ error: 'Please type a question' }, { status: 400 })
 
+    // Daily totals for the admin: the type of answer, never who asked or what.
+    const count = (kind: AskKind, articleId?: string) => {
+        if (shouldCount({ admin: isAdmin(profile.role), refill: !!calc, environment: process.env.VERCEL_ENV })) after(() => countAsk(kind, articleId))
+    }
+
     const published = await loadPublished()
     const limited = await guard
     if (limited) return limited
     if (!calc) {
         const exact = exactMatch(question, published)
-        if (exact) return NextResponse.json({ type: 'article', sources: [exact] })
+        if (exact) {
+            count('article', exact.id)
+            return NextResponse.json({ type: 'article', sources: [exact] })
+        }
 
         const live = detectLive(question)
         // A live lookup that fails falls through to the articles.
         const reply = live ? await runLive(live, question, (await settingsFor(profile)).soraStaleAfterDays).catch(err => { console.error('[knowledge-live]', String(err)); return null }) : null
-        if (reply) return NextResponse.json({ type: 'live', live: reply, sources: [] })
+        if (reply) {
+            count('live')
+            return NextResponse.json({ type: 'live', live: reply, sources: [] })
+        }
     }
 
     const asked = CALC_KINDS.includes(calc?.kind as CalcKind) ? calc!.kind as CalcKind : null
     const kind = asked ?? detectCalc(question)
     if (kind) {
+        count('calc')
         const given = asked && calc?.values && typeof calc.values === 'object' ? calc.values : {}
         return NextResponse.json({ type: 'calc', calc: runCalc(kind, question, given), sources: [] })
     }
 
     const { articles, confidence } = await rankPublished(question, published)
     if (confidence === 'none') {
+        count('none')
         await logQuestion(question, user.id, 'gap')
         return NextResponse.json({ type: 'none', sources: [] })
     }
-    if (confidence === 'direct') return NextResponse.json({ type: 'article', sources: articles.slice(0, 1), more: articles.slice(1, 3) })
+    if (confidence === 'direct') {
+        count('article', articles[0].id)
+        return NextResponse.json({ type: 'article', sources: articles.slice(0, 1), more: articles.slice(1, 3) })
+    }
 
     const related = articles.slice(0, 6)
     // Over the AI limit: show the articles, don't fail.
@@ -66,12 +83,22 @@ export async function POST(request: Request) {
         const used = related.map(a => ({ title: a.title, content: a.content }))
         const answer = await composeAnswer(question, used)
         if (answer && !/I don'?t have guidance on that/i.test(answer)) {
+            count('answer')
             const logId = await logQuestion(question, user.id, 'ai', { answer, article_ids: related.map(a => a.id), cache_key: composeKey(question, used) })
             return NextResponse.json({ type: 'answer', answer, logId, sources: related })
         }
     }
+    count('related')
     await logQuestion(question, user.id, 'gap')
     return NextResponse.json({ type: 'related', sources: related.slice(0, 3) })
+}
+
+// Runs after the reply is sent; a failure only costs one count.
+async function countAsk(kind: AskKind, articleId?: string) {
+    try {
+        const { error } = await createAdminClient().rpc('knowledge_count_ask', { p_kind: kind, p_article: articleId ?? null })
+        if (error) console.error('[knowledge-usage] not counted:', error.message)
+    } catch (e) { console.error('[knowledge-usage] not counted:', String(e)) }
 }
 
 // For the admin: what isn't covered ('gap') and what AI answered ('ai', kept 90

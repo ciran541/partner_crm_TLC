@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { requireAdminUser } from '@/lib/auth/requireAdmin'
+import { recheckReason, watchedUrls } from '@/lib/insurance/knowledgeRecheck'
+import { todaySgt } from '@/lib/insurance/promotions'
 
 // GET /api/admin/knowledge — list all articles (admin only). Optional ?category= & ?q= filters.
 export async function GET(request: Request) {
@@ -26,8 +28,11 @@ export async function GET(request: Request) {
         query = query.or(`title.ilike.%${safeQ}%,content.ilike.%${safeQ}%`)
     }
 
-    const { data, error } = await query
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+    const [{ data, error }, pages] = await Promise.all([query, supabaseAdmin.from('official_pages').select('url, status')])
+    const failed = error ?? pages.error
+    if (failed) return NextResponse.json({ error: failed.message }, { status: 500 })
 
-    return NextResponse.json({ data: data ?? [] })
+    const watched = watchedUrls(pages.data ?? [])
+    const today = todaySgt()
+    return NextResponse.json({ data: (data ?? []).map(a => ({ ...a, recheck: recheckReason(a, watched, today) })) })
 }

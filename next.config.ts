@@ -61,6 +61,15 @@ const nextConfig: NextConfig = {
     root: __dirname,
   },
 
+  // HUB never uses next/image, but Next still answers /_next/image by default,
+  // and that image resizer has had several published remote-code-execution holes.
+  // Off = one less public door. Turn it back on only if next/image is adopted.
+  images: { unoptimized: true },
+
+  // Stops "next dev" writing its own AGENTS.md into the project (CLAUDE.md is ours).
+  agentRules: false,
+  experimental: { agentUpgrade: false },
+
   // pdf-parse (via pdfjs-dist) dynamically loads a separate worker script at
   // runtime — bundling it breaks that file resolution ("Setting up fake
   // worker failed", confirmed live). Keeping it external lets Node resolve

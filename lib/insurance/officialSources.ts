@@ -6,12 +6,15 @@
  * knowledge_articles (status 'draft') that an admin approves. When a page's
  * rules text changes, every article drafted from it goes back to draft with
  * source_changed_at set, so agents never see an answer based on an old page.
+ * TLC's own articles that cite the page stay live with the same mark: agents see
+ * a warning until an admin checks them.
  */
 
 import { createAdminClient } from '@/lib/supabase/admin'
 import { callFreeFirst } from '@/lib/ai/freeFirst'
 import { fingerprint, htmlToText, mainText, robotsAllows } from '@/lib/insurance/officialPageText'
 import { checkNotes, NOTES_SCHEMA, NOTES_SYSTEM, notesPrompt, parseNotes } from '@/lib/insurance/officialNotes'
+import { citesPage } from '@/lib/insurance/knowledgeRecheck'
 import { evidence, matchPages, suggestDays, type Evidence } from '@/lib/insurance/officialEvidence'
 
 // Same browser-like header as the news feeds: HDB and MAS refuse requests without one.
@@ -125,7 +128,7 @@ export interface CheckResult { pageId: string; outcome: 'unchanged' | 'first' | 
 
 /**
  * Reads one page and records what it found. A first read also writes drafts;
- * a change pulls its articles back for an admin to check.
+ * a change pulls its articles back, and marks TLC's own that cite it, for an admin to check.
  */
 export async function checkPage(page: PageWithSite, opts: { drafts?: boolean } = {}): Promise<CheckResult> {
     const db = createAdminClient()
@@ -156,6 +159,12 @@ export async function checkPage(page: PageWithSite, opts: { drafts?: boolean } =
             .update({ status: 'draft', source_changed_at: now, checked_by: null, checked_on: null })
             .eq('official_page_id', page.id)
         if (error) console.error('[official] articles not pulled back:', error.message)
+
+        const { data: own, error: ownErr } = await db.from('knowledge_articles')
+            .select('id, source').eq('status', 'published').is('official_page_id', null).not('source', 'is', null).limit(1000)
+        const ids = (own ?? []).filter(a => citesPage(a.source, page.url)).map(a => a.id)
+        const { error: markErr } = ids.length ? await db.from('knowledge_articles').update({ source_changed_at: now }).in('id', ids) : { error: null }
+        if (ownErr ?? markErr) console.error("[official] TLC articles not marked:", (ownErr ?? markErr)!.message)
     }
 
     if (first || opts.drafts) {
@@ -188,12 +197,17 @@ export async function checkDuePages(budgetMs = 45_000): Promise<CheckResult[]> {
     return results
 }
 
-/** Once every article from a changed page is checked again, the page is back to normal. */
-export async function settlePage(pageId: string): Promise<void> {
+/** Once every article from (or citing) a changed page is checked again, the page is back to normal. */
+export async function settlePages(article: { official_page_id: string | null; source: string | null }): Promise<void> {
     const db = createAdminClient()
-    const { count } = await db.from('knowledge_articles').select('id', { count: 'exact', head: true })
-        .eq('official_page_id', pageId).not('source_changed_at', 'is', null)
-    if (count === 0) await db.from('official_pages').update({ status: 'ok' }).eq('id', pageId).eq('status', 'changed')
+    const uses = (a: { official_page_id: string | null; source: string | null }, p: { id: string; url: string }) => a.official_page_id === p.id || citesPage(a.source, p.url)
+    const [{ data: pages }, { data: waiting, error }] = await Promise.all([
+        db.from('official_pages').select('id, url').eq('status', 'changed'),
+        db.from('knowledge_articles').select('official_page_id, source').not('source_changed_at', 'is', null).limit(1000),
+    ])
+    if (error) return
+    const done = (pages ?? []).filter(p => uses(article, p) && !(waiting ?? []).some(a => uses(a, p))).map(p => p.id)
+    if (done.length) await db.from('official_pages').update({ status: 'ok' }).in('id', done).eq('status', 'changed')
 }
 
 // ─── Finding pages and checking drafts (admin screens) ──────────────────────

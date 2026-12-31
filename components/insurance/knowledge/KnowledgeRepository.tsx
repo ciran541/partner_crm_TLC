@@ -5,6 +5,7 @@ import { KnowledgeArticle, KnowledgeArticleInput } from '@/lib/types/knowledge'
 import type { QuestionGroup } from '@/lib/insurance/knowledgeQuestions'
 import { CheckAnswers, NotCovered } from '@/components/insurance/knowledge/KnowledgeQuestions'
 import KnowledgeEditorModal from '@/components/insurance/knowledge/KnowledgeEditorModal'
+import KnowledgeUsage from '@/components/insurance/knowledge/KnowledgeUsage'
 import OfficialSources from '@/components/insurance/knowledge/OfficialSources'
 import CalculatorGuide from '@/components/insurance/knowledge/CalculatorGuide'
 import type { CalcKind } from '@/lib/insurance/knowledgeCalc'
@@ -18,7 +19,7 @@ import { BookOpen, CircleAlert, Plus, Search, Trash2 } from 'lucide-react'
 import { askConfirm } from '@/components/shared/ConfirmDialog'
 
 interface EditorGap { question: string; ids: string[]; answer?: string | null; source?: string; addWording: boolean }
-type Tab = 'gaps' | 'check' | 'review' | 'articles' | 'official' | 'calculators'
+type Tab = 'gaps' | 'check' | 'review' | 'articles' | 'official' | 'calculators' | 'usage'
 type Queue = 'publish' | 'check'
 
 const PAGE = 25
@@ -58,15 +59,20 @@ export default function KnowledgeRepository() {
         setLoading(false)
     }
     useEffect(() => { load() }, [])
+    // Admin Home links straight to the articles that need checking.
+    useEffect(() => {
+        if (new URLSearchParams(window.location.search).get('tab') === 'review') { setPicked('review'); setQueue('check') }
+    }, [])
 
     const notCovered = gaps.filter(g => g.kind === 'gap')
     const toCheck = gaps.filter(g => g.kind !== 'gap')
     const tab: Tab = picked ?? (toCheck.some(g => g.down) ? 'check' : notCovered.length ? 'gaps' : toCheck.length ? 'check' : 'articles')
     const published = articles.filter(a => a.status === 'published')
-    const checked = published.filter(a => a.checked_on).length
-    // The two work queues: drafts (changed pages first) and live articles nobody has confirmed.
+    // The two work queues: drafts (changed pages first), and live articles never checked, whose page changed, or whose check has run out.
     const drafts = articles.filter(a => a.status === 'draft').sort((a, b) => Number(!!b.source_changed_at) - Number(!!a.source_changed_at))
-    const unchecked = published.filter(a => !a.checked_on)
+    const URGENCY = { changed: 0, unchecked: 1, due: 2 }
+    const unchecked = published.filter(a => a.recheck).sort((a, b) => URGENCY[a.recheck!] - URGENCY[b.recheck!])
+    const checked = published.length - unchecked.length
 
     const needle = search.trim().toLowerCase()
     const originOf = (a: KnowledgeArticle) => officialName(a.source) ?? (a.source?.trim() ? 'other' : 'none')
@@ -133,6 +139,7 @@ export default function KnowledgeRepository() {
         { key: 'articles', label: 'Articles', count: articles.length },
         { key: 'official', label: 'Official pages' },
         { key: 'calculators', label: 'Calculators' },
+        { key: 'usage', label: 'Usage' },
     ]
 
     return (
@@ -173,7 +180,7 @@ export default function KnowledgeRepository() {
                     {tab === 'review' && (
                         <div className="space-y-4">
                             <div className="inline-flex gap-1 p-1 rounded-xl bg-slate-100" role="tablist" aria-label="Which articles">
-                                {([['publish', 'Not live yet', drafts.length], ['check', 'Live, not checked', unchecked.length]] as const).map(([k, label, n]) => (
+                                {([['publish', 'Not live yet', drafts.length], ['check', 'Live, to check', unchecked.length]] as const).map(([k, label, n]) => (
                                     <button key={k} role="tab" aria-selected={queue === k} onClick={() => setQueue(k)}
                                         className={`min-h-11 px-4 rounded-lg text-sm font-semibold inline-flex items-center gap-2 ${queue === k ? 'bg-white text-[#052d4a] shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}>
                                         {label} <span className="tabular-nums text-xs opacity-70">{n}</span>
@@ -185,12 +192,13 @@ export default function KnowledgeRepository() {
                         </div>
                     )}
                     {tab === 'official' && <OfficialSources articles={articles} onChanged={load} onOpenCalculator={k => { setCalcFocus(k); setPicked('calculators') }} />}
+                    {tab === 'usage' && <KnowledgeUsage />}
                     {tab === 'calculators' && <CalculatorGuide key={calcFocus ?? 'all'} focus={calcFocus} />}
                     {tab === 'articles' && (
                         <div className="space-y-4">
                             <div className="flex items-center gap-3">
                                 <div className="flex-1 max-w-60 h-2 rounded-full bg-slate-200 overflow-hidden"><div className="h-full bg-emerald-500" style={{ width: `${published.length ? (checked / published.length) * 100 : 0}%` }} /></div>
-                                <p className="text-sm text-slate-600">{checked} of {published.length} live articles checked{unchecked.length > 0 && <> · <button onClick={() => { setQueue('check'); setPicked('review') }} className="underline min-h-11">check the rest</button></>}</p>
+                                <p className="text-sm text-slate-600">{checked} of {published.length} live articles checked and up to date{unchecked.length > 0 && <> · <button onClick={() => { setQueue('check'); setPicked('review') }} className="underline min-h-11">check the rest</button></>}</p>
                             </div>
 
                             <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 focus-within:border-[#03a9e7]">

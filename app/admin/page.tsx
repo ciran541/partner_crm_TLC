@@ -18,7 +18,7 @@ interface HomeData {
     jobs: JobHealth[] | null
     todo: {
         reports: number | null; packageDrafts: number | null; promoDrafts: number | null; gaps: number | null; invites: number | null
-        officialPages: number | null; officialDrafts: number | null
+        officialPages: number | null; officialDrafts: number | null; rechecks: number | null
         promosEnding: { id: string; bank: string; title: string; ends_on: string }[] | null
         sora: { date: string | null; stale: boolean } | null
     }
@@ -88,6 +88,7 @@ function TodoPanel({ data }: { data: HomeData }) {
     add(t.reports, 'Banks’ Insights to review', '/admin/insurance/bank-intelligence')
     add(t.gaps, 'Knowledge questions without an answer', '/admin/insurance/knowledge')
     add(t.officialPages, 'Official pages changed or unreadable', '/admin/insurance/knowledge')
+    add(t.rechecks, 'Live Knowledge answers to check again', '/admin/insurance/knowledge?tab=review')
     add(t.officialDrafts, 'Knowledge drafts from official pages to approve', '/admin/insurance/knowledge', 'blue')
     add(t.packageDrafts, 'Draft rate packages', '/admin/insurance/rates', 'blue')
     add(t.promoDrafts, 'Draft promotions', '/admin/insurance/promotions', 'blue')

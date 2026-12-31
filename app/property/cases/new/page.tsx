@@ -1,28 +1,27 @@
 'use client'
 
-import { useState, useEffect, useRef } from 'react'
+import { useEffect, useRef, useState, type ElementType, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
-import {
-    Briefcase, User, Building2, FileText, StickyNote,
-    AlertCircle, ChevronLeft, ChevronRight, Check, CheckCircle2,
-    Loader2, Sparkles,
-} from 'lucide-react'
+import { Briefcase, Building2, Check, ChevronLeft, ChevronRight, FileText, FileWarning, Loader2, Sparkles, User } from 'lucide-react'
 import CaseTypeSelector from '@/components/property/CaseTypeSelector'
 import BankDropdown from '@/components/property/BankDropdown'
 import DocumentUploader from '@/components/property/DocumentUploader'
+import { BackLink, CommissionPanel, Field, FieldError, NotesInput, NumberInput, Pills, Select, TextInput } from '@/components/property/formFields'
 import InlineAlert from '@/components/shared/InlineAlert'
-import Spinner from '@/components/shared/Spinner'
 import { calculateCommission } from '@/lib/property/commission'
 import { projectAtLockinMaturity } from '@/lib/property/amortization'
-import { formatCurrency } from '@/lib/utils/formatCurrency'
-import { supabase } from '@/lib/supabase/client'
+import { CASE_TYPE_LABELS, money } from '@/lib/property/caseDisplay'
+import { loadBanks, useBanks, type Bank } from '@/lib/property/banks'
 import { refreshCases } from '@/lib/property/useCases'
+import { getJson } from '@/lib/shared/getJson'
+import { formatDate } from '@/lib/utils/formatDate'
+import { supabase } from '@/lib/supabase/client'
 import {
     BANKER_DATA, RESIDENTIAL_PROPERTY_TYPES, COMMERCIAL_PROPERTY_TYPES,
     FLOATING_RATE_TYPES, type CaseCategory, type FloatingRateType,
 } from '@/lib/property/bankerData'
 import type { PropertyCaseType } from '@/lib/types/property'
-// Type-only — importing a runtime value from extractLetterOfOffer would pull
+// Type-only: importing a runtime value from extractLetterOfOffer would pull
 // its pdf-parse dynamic import into the client bundle.
 import type { ExtractedLo, MortgageFieldPrefill } from '@/lib/property/extractLetterOfOffer'
 
@@ -31,13 +30,14 @@ interface FormState {
     client_name: string
     client_mobile: string
     client_email: string
-    // Step 3 fields
+    // Step 3
     bank_id: string
     case_category: CaseCategory | ''
     banker_name: string
     property_type: string
     property_address: string
     outstanding_loan_amount: string
+    /** In YEARS on this form (sent as months). */
     balance_tenure_months: string
     subsidy_amount: string
     lock_in_period: string
@@ -50,1278 +50,695 @@ interface FormState {
     followup_preference: 'self' | 'tlc' | ''
     notes: string
 }
-
-interface FieldErrors { [key: string]: string | undefined }
+type FieldErrors = Partial<Record<keyof FormState, string>>
 
 const INITIAL_FORM: FormState = {
     case_type: null,
     client_name: '', client_mobile: '', client_email: '',
-    bank_id: '',
-    case_category: '',
-    banker_name: '',
-    property_type: '',
-    property_address: '',
+    bank_id: '', case_category: '', banker_name: '', property_type: '', property_address: '',
     outstanding_loan_amount: '', balance_tenure_months: '', subsidy_amount: '',
     lock_in_period: '', free_conversion: '',
-    package_type: '', fixed_years: '',
-    floating_rate_type: '1MSORA',
-    year_rates: [],
-    letter_of_offer_date: '',
-    followup_preference: '',
-    notes: '',
+    package_type: '', fixed_years: '', floating_rate_type: '1MSORA', year_rates: [],
+    letter_of_offer_date: '', followup_preference: '', notes: '',
 }
+/** The package answers, cleared whenever something they depend on changes. */
+const NO_PACKAGE = { lock_in_period: '', free_conversion: '', package_type: '', fixed_years: '', year_rates: [] as string[] } as const
 
 const STEP_LABELS = ['Case Type', 'Client Info', 'Mortgage', 'Submit']
+const FOLLOW_UP_OPTIONS = [
+    { value: 'self', title: 'I will follow up with this client myself', subtitle: 'TLC will send me a reminder at the end of the lock-in period.', split: '90% to you / 10% to TLC' },
+    { value: 'tlc', title: 'I will inform the client that TLC will be following up', subtitle: 'TLC will contact the client directly at the end of the lock-in period.', split: '30% to you / 70% to TLC' },
+] as const
 
-// ── Shared UI primitives ──────────────────────────────────────────────────────
+const yearsText = (n: string) => `${n} ${n === '1' ? 'year' : 'years'}`
+
+// ── Letter of Offer ──────────────────────────────────────────────────────────
+
+type Prefill = Partial<Pick<FormState, 'outstanding_loan_amount' | 'balance_tenure_months' | 'lock_in_period' | 'package_type' | 'fixed_years' | 'year_rates' | 'letter_of_offer_date'>> & { floating_rate_type?: FloatingRateType }
+
+/** Fills blanks only: what the Letter of Offer says is a head start, never a correction of what the agent typed. */
+function applyPrefill(f: FormState, p: Prefill | null): FormState {
+    if (!p) return f
+    return {
+        ...f,
+        outstanding_loan_amount: f.outstanding_loan_amount || p.outstanding_loan_amount || '',
+        balance_tenure_months: f.balance_tenure_months || p.balance_tenure_months || '',
+        letter_of_offer_date: f.letter_of_offer_date || p.letter_of_offer_date || '',
+        // The rates belong to the lock-in period, so they come together or not at all.
+        ...(!f.lock_in_period && p.lock_in_period && {
+            lock_in_period: p.lock_in_period,
+            package_type: p.package_type ?? '',
+            fixed_years: p.fixed_years ?? '',
+            floating_rate_type: p.floating_rate_type ?? f.floating_rate_type,
+            year_rates: p.year_rates ?? Array(parseInt(p.lock_in_period) || 0).fill(''),
+        }),
+    }
+}
+
+const BANK_ALIASES: Record<string, string> = {
+    'united overseas bank': 'UOB',
+    'oversea-chinese banking': 'OCBC',
+    'oversea chinese banking': 'OCBC',
+    'development bank of singapore': 'DBS',
+    'standard chartered': 'SCB',
+    'bank of china': 'BOC',
+    'hongkong and shanghai': 'HSBC',
+    'hong kong and shanghai': 'HSBC',
+    citibank: 'CITI',
+}
+
+function matchBank(name: string, list: Bank[]): Bank | null {
+    const norm = name.toLowerCase().replace(/\./g, '').trim()
+    const direct = list.find(b => norm.includes(b.name.toLowerCase()) || b.name.toLowerCase().includes(norm))
+    if (direct) return direct
+    const code = Object.entries(BANK_ALIASES).find(([phrase]) => norm.includes(phrase))?.[1]
+    return list.find(b => b.name.toUpperCase() === code) ?? null
+}
+
+/** Browser → Storage directly, so a large file never meets the server's request-size limit. */
+async function uploadFile(file: File, folder: string): Promise<string> {
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user) throw new Error('Your session expired. Please sign in again.')
+    const ext = file.name.split('.').pop() || 'bin'
+    const path = `${user.id}/${folder}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`
+    const { error } = await supabase.storage.from('property-documents').upload(path, file)
+    if (error) throw new Error('Could not upload that file. Please try again.')
+    return path
+}
+
+// ── Page parts ───────────────────────────────────────────────────────────────
 
 function StepBar({ current }: { current: number }) {
     return (
-        <div style={{ display: 'flex', alignItems: 'center', marginBottom: 32 }}>
+        <ol className="card px-4 py-4 sm:px-6 flex items-start" aria-label="Steps">
             {STEP_LABELS.map((label, i) => {
-                const isDone = i < current
-                const isCurrent = i === current
+                const done = i < current, now = i === current
                 return (
-                    <div key={label} style={{ display: 'flex', alignItems: 'center', flex: i < STEP_LABELS.length - 1 ? 1 : undefined }}>
-                        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
-                            <div style={{
-                                width: 32, height: 32, borderRadius: '50%',
-                                background: isDone ? '#059669' : isCurrent ? '#052d4a' : 'white',
-                                border: `2px solid ${isDone ? '#059669' : isCurrent ? '#052d4a' : '#e2e8f0'}`,
-                                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                                fontSize: 13, fontWeight: 700,
-                                color: isDone || isCurrent ? 'white' : '#94a3b8',
-                                flexShrink: 0, transition: 'all 0.25s',
-                            }}>
-                                {isDone ? <Check size={14} /> : i + 1}
-                            </div>
-                            <span style={{
-                                fontSize: 10, fontWeight: 600, whiteSpace: 'nowrap',
-                                color: isDone ? '#059669' : isCurrent ? '#052d4a' : '#94a3b8',
-                                transition: 'color 0.25s',
-                            }}>
-                                {label}
+                    <li key={label} aria-current={now ? 'step' : undefined} className={`flex items-start ${i < STEP_LABELS.length - 1 ? 'flex-1' : ''}`}>
+                        <span className="flex flex-col items-center gap-1 w-16">
+                            <span className={`w-8 h-8 rounded-full border-2 flex items-center justify-center text-[13px] font-bold transition-colors ${done ? 'bg-[#059669] border-[#059669] text-white' : now ? 'bg-[#052d4a] border-[#052d4a] text-white' : 'bg-white border-slate-200 text-slate-500'}`}>
+                                {done ? <Check size={14} /> : i + 1}
                             </span>
-                        </div>
-                        {i < STEP_LABELS.length - 1 && (
-                            <div style={{
-                                flex: 1, height: 2, margin: '0 8px', marginBottom: 14,
-                                background: isDone ? '#059669' : '#e2e8f0',
-                                borderRadius: 2, transition: 'background 0.3s',
-                            }} />
-                        )}
-                    </div>
+                            <span className={`text-[11px] font-semibold whitespace-nowrap ${done ? 'text-emerald-700' : now ? 'text-[#052d4a]' : 'text-slate-500'}`}>{label}</span>
+                        </span>
+                        {i < STEP_LABELS.length - 1 && <span className={`flex-1 h-0.5 rounded mt-4 ${done ? 'bg-[#059669]' : 'bg-slate-200'}`} />}
+                    </li>
                 )
             })}
-        </div>
+        </ol>
     )
 }
 
-function StepHeading({ step, icon: Icon, iconBg, iconColor, title, subtitle }: {
-    step: number; icon: React.ElementType; iconBg: string; iconColor: string; title: string; subtitle?: string
-}) {
+function StepCard({ step, icon: Icon, title, subtitle, children }: { step: number; icon: ElementType; title: string; subtitle?: string; children: ReactNode }) {
     return (
-        <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginBottom: 28 }}>
-            <div style={{ width: 44, height: 44, borderRadius: 12, background: iconBg, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                <Icon size={22} color={iconColor} />
+        <section className="card p-5 sm:p-7">
+            <div className="flex items-center gap-3.5 mb-6">
+                <span className="w-11 h-11 rounded-xl bg-emerald-50 flex items-center justify-center shrink-0"><Icon size={22} className="text-[#059669]" /></span>
+                <div>
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Step {step} of 4</p>
+                    <h2 className="text-lg font-extrabold text-slate-900 leading-tight">{title}</h2>
+                    {subtitle && <p className="text-[13px] text-slate-500 mt-0.5">{subtitle}</p>}
+                </div>
             </div>
-            <div>
-                <p style={{ fontSize: 10, fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 2 }}>
-                    Step {step} of 4
-                </p>
-                <h3 style={{ fontSize: 18, fontWeight: 800, color: '#0f172a', lineHeight: 1.2 }}>{title}</h3>
-                {subtitle && <p style={{ fontSize: 13, color: '#94a3b8', marginTop: 3 }}>{subtitle}</p>}
-            </div>
-        </div>
-    )
-}
-
-function Field({ label, required = false, error, children }: {
-    label: string; required?: boolean; error?: string; children: React.ReactNode
-}) {
-    return (
-        <div>
-            <label className="form-label">
-                {label}{required && <span style={{ color: '#ef4444', marginLeft: 2 }}>*</span>}
-            </label>
             {children}
-            {error && (
-                <p style={{ marginTop: 5, fontSize: 12, color: '#dc2626', display: 'flex', alignItems: 'center', gap: 4 }}>
-                    <AlertCircle size={11} />{error}
-                </p>
-            )}
+        </section>
+    )
+}
+
+const Divider = ({ children }: { children: ReactNode }) => <h3 className="section-label border-t border-slate-100 pt-5 mt-6 mb-3.5">{children}</h3>
+
+function StepNav({ onBack, onNext, hint }: { onBack?: () => void; onNext?: () => void; hint?: string }) {
+    return (
+        <div className="flex items-center justify-between gap-3 mt-7">
+            {onBack ? <button type="button" onClick={onBack} className="btn-ghost"><ChevronLeft size={15} /> Back</button> : <span />}
+            {onNext ? <button type="button" onClick={onNext} className="btn-emerald">Next <ChevronRight size={15} /></button>
+                : hint && <p className="text-[13px] font-medium text-slate-500 text-right">{hint}</p>}
         </div>
     )
 }
 
-function TextInput({ value, onChange, placeholder, type = 'text', hasError = false }: {
-    value: string; onChange: (v: string) => void; placeholder?: string; type?: string; hasError?: boolean
-}) {
+function Summary({ title, rows }: { title: string; rows: [string, string | false | null | undefined][] }) {
     return (
-        <input
-            type={type}
-            value={value}
-            onChange={e => onChange(e.target.value)}
-            placeholder={placeholder}
-            style={{
-                width: '100%', padding: '12px 14px', fontSize: 14,
-                borderRadius: 10, border: `1px solid ${hasError ? '#fca5a5' : '#d1d5db'}`,
-                background: hasError ? '#fef2f2' : 'white', outline: 'none',
-                color: '#0f172a', transition: 'border-color 0.15s, box-shadow 0.15s',
-            }}
-            onFocus={e => {
-                e.target.style.borderColor = hasError ? '#f87171' : '#059669'
-                e.target.style.boxShadow = hasError ? '0 0 0 3px rgba(248,113,113,0.15)' : '0 0 0 3px rgba(5,150,105,0.12)'
-            }}
-            onBlur={e => {
-                e.target.style.borderColor = hasError ? '#fca5a5' : '#d1d5db'
-                e.target.style.boxShadow = 'none'
-            }}
-        />
-    )
-}
-
-const selectStyle: React.CSSProperties = {
-    width: '100%', padding: '12px 14px', fontSize: 14,
-    borderRadius: 10, border: '1px solid #d1d5db',
-    background: 'white', outline: 'none', color: '#0f172a',
-    appearance: 'auto', cursor: 'pointer',
-}
-
-function SectionDivider({ label }: { label: string }) {
-    return (
-        <div style={{ borderTop: '1px solid #f1f5f9', paddingTop: 20, marginTop: 20 }}>
-            <p style={{ fontSize: 11, fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 14 }}>
-                {label}
-            </p>
+        <div className="mb-5">
+            <h3 className="section-label mb-2.5">{title}</h3>
+            <dl className="rounded-lg bg-slate-50 px-4 py-3 flex flex-col gap-2">
+                {rows.filter(([, v]) => v).map(([label, value]) => (
+                    <div key={label} className="flex gap-3 text-[13px]">
+                        <dt className="w-32 shrink-0 text-slate-500">{label}</dt>
+                        <dd className="font-semibold text-slate-900 min-w-0 wrap-anywhere">{value}</dd>
+                    </div>
+                ))}
+            </dl>
         </div>
     )
 }
 
-function PillToggle({ options, value, onChange }: {
-    options: { value: string; label: string }[]
-    value: string
-    onChange: (v: string) => void
-}) {
-    return (
-        <div style={{ display: 'flex', gap: 8 }}>
-            {options.map(opt => (
-                <button
-                    key={opt.value}
-                    type="button"
-                    onClick={() => onChange(opt.value)}
-                    style={{
-                        padding: '8px 20px', fontSize: 13, fontWeight: 600, borderRadius: 8, cursor: 'pointer',
-                        border: `1.5px solid ${value === opt.value ? '#059669' : '#e2e8f0'}`,
-                        background: value === opt.value ? '#059669' : 'white',
-                        color: value === opt.value ? 'white' : '#64748b',
-                        transition: 'all 0.15s',
-                    }}
-                >
-                    {opt.label}
-                </button>
-            ))}
-        </div>
-    )
+/** Brings a section into view when it opens. */
+function useRevealScroll(show: boolean) {
+    const ref = useRef<HTMLDivElement>(null)
+    useEffect(() => {
+        if (show) requestAnimationFrame(() => ref.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
+    }, [show])
+    return ref
 }
+const REVEAL = 'scroll-mt-20 md:scroll-mt-4'
 
-function YearPills({ max, value, onChange }: { max: number; value: string; onChange: (v: string) => void }) {
-    return (
-        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-            {Array.from({ length: max }, (_, i) => String(i + 1)).map(yr => (
-                <button
-                    key={yr}
-                    type="button"
-                    onClick={() => onChange(yr)}
-                    style={{
-                        width: 40, height: 36, fontSize: 13, fontWeight: 600, borderRadius: 8, cursor: 'pointer',
-                        border: `1.5px solid ${value === yr ? '#059669' : '#e2e8f0'}`,
-                        background: value === yr ? '#059669' : 'white',
-                        color: value === yr ? 'white' : '#64748b',
-                        transition: 'all 0.15s',
-                    }}
-                >
-                    {yr}
-                </button>
-            ))}
-        </div>
-    )
-}
-
-// ── Main Page ─────────────────────────────────────────────────────────────────
+// ── Page ─────────────────────────────────────────────────────────────────────
 
 export default function NewCasePage() {
     const router = useRouter()
+    const { banks } = useBanks()
     const [step, setStep] = useState(0)
     const [form, setForm] = useState<FormState>(INITIAL_FORM)
-    const [selectedFile, setSelectedFile] = useState<File | null>(null)
-    const [fieldErrors, setFieldErrors] = useState<FieldErrors>({})
+    const [errors, setErrors] = useState<FieldErrors>({})
     const [submitError, setSubmitError] = useState<string | null>(null)
     const [submitting, setSubmitting] = useState(false)
-    const [banks, setBanks] = useState<{ id: string; name: string }[]>([])
+    /** The case is saved but its document didn't attach: the id to try again with. */
+    const [unattached, setUnattached] = useState<string | null>(null)
 
-    useEffect(() => {
-        fetch('/api/property/banks')
-            .then(r => r.json())
-            .then(d => setBanks(Array.isArray(d) ? d : (d.data ?? [])))
-            .catch(() => {})
-    }, [])
-
-    // ── Letter of Offer extraction (Step 3) ─────────────────────────────────
-    // Advisory only — every prefilled field stays editable, and nothing is
-    // saved until the agent submits the form in Step 4. Loan/lock-in/rate
-    // fields only reveal once case_category/banker/property_type are picked
-    // (they can't come from the LO), so extracted values for those are
-    // staged in pendingPrefill and applied once that section opens.
-    const [extracting, setExtracting] = useState(false)
-    const [extractError, setExtractError] = useState<string | null>(null)
-    const [extractSucceeded, setExtractSucceeded] = useState(false)
-    const [extractNotes, setExtractNotes] = useState<string[]>([])
-    const [extractApplied, setExtractApplied] = useState(false)
-    // Set once the file is sitting in Storage (before extraction even runs) —
-    // Step 4 reuses this path instead of uploading the same bytes a second time.
-    const [loStoragePath, setLoStoragePath] = useState<string | null>(null)
-    const [pendingPrefill, setPendingPrefill] = useState<Partial<Pick<FormState,
-        'outstanding_loan_amount' | 'balance_tenure_months' | 'lock_in_period' |
-        'package_type' | 'fixed_years' | 'floating_rate_type' | 'year_rates' | 'letter_of_offer_date'
-    >> | null>(null)
-
-    function matchBank(name: string, list: { id: string; name: string }[]): { id: string; name: string } | null {
-        const norm = name.toLowerCase().replace(/\./g, '').trim()
-        const direct = list.find(b => norm.includes(b.name.toLowerCase()) || b.name.toLowerCase().includes(norm))
-        if (direct) return direct
-        const ALIASES: Record<string, string> = {
-            'united overseas bank': 'UOB',
-            'oversea-chinese banking': 'OCBC',
-            'oversea chinese banking': 'OCBC',
-            'development bank of singapore': 'DBS',
-            'standard chartered': 'SCB',
-            'bank of china': 'BOC',
-            'hongkong and shanghai': 'HSBC',
-            'hong kong and shanghai': 'HSBC',
-            citibank: 'CITI',
-        }
-        for (const [phrase, code] of Object.entries(ALIASES)) {
-            if (norm.includes(phrase)) {
-                const match = list.find(b => b.name.toUpperCase() === code)
-                if (match) return match
-            }
-        }
-        return null
-    }
-
-    async function runExtractLo(file: File) {
-        setExtracting(true)
-        setExtractError(null)
-        setExtractSucceeded(false)
-        setExtractNotes([])
-        setLoStoragePath(null)
-        try {
-            // Upload straight to Storage first — browser to Storage, no Vercel
-            // function in between, so a large LO never hits the ~4.5MB request-body
-            // ceiling a direct multipart POST to our own route would. This also
-            // means Step 4 can attach the exact same object without re-uploading it.
-            const { data: { user } } = await supabase.auth.getUser()
-            if (!user) throw new Error('Your session expired. Please sign in again.')
-            const ext = file.name.split('.').pop() || 'bin'
-            const path = `${user.id}/precase/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`
-            const { error: uploadError } = await supabase.storage.from('property-documents').upload(path, file)
-            if (uploadError) throw new Error('Could not upload that file. Please try again.')
-            setLoStoragePath(path)
-
-            const res = await fetch('/api/property/cases/extract-lo', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ path, mime: file.type }),
-                signal: AbortSignal.timeout(75000),
-            })
-            const json = await res.json().catch(() => null)
-            if (!res.ok) throw new Error(json?.error || `Could not read that file (HTTP ${res.status}).`)
-
-            const data = json.data as ExtractedLo
-            const mortgageFields = json.mortgageFields as MortgageFieldPrefill
-            const notes = [...data.notes]
-
-            if (data.property_address) set('property_address', data.property_address)
-
-            if (data.bank) {
-                const match = matchBank(data.bank, banks)
-                if (!match) {
-                    notes.push(`Bank "${data.bank}" didn't match any listed bank — please select it manually.`)
-                } else if (!form.bank_id) {
-                    handleBankChange(match.id)
-                } else if (form.bank_id !== match.id) {
-                    // Don't clobber a bank the agent already picked (and the
-                    // case_category/banker/property_type chosen under it) —
-                    // just flag the mismatch for them to resolve.
-                    notes.push(`LO shows "${data.bank}" but a different bank is already selected — verify and update manually if needed.`)
-                }
-            }
-            if (data.subsidy) notes.push(`LO mentions a subsidy: "${data.subsidy}" — enter the amount above manually if it applies.`)
-
-            setExtractApplied(false)
-            setPendingPrefill({
-                ...(data.total_loan_amount > 0 && { outstanding_loan_amount: String(data.total_loan_amount) }),
-                ...(data.tenure_years > 0 && { balance_tenure_months: String(data.tenure_years) }),
-                ...(data.lockin_years != null && { lock_in_period: String(data.lockin_years) }),
-                ...(mortgageFields.package_type && { package_type: mortgageFields.package_type }),
-                ...(mortgageFields.fixed_years && { fixed_years: mortgageFields.fixed_years }),
-                ...(mortgageFields.floating_rate_type && { floating_rate_type: mortgageFields.floating_rate_type }),
-                ...(mortgageFields.year_rates.length > 0 && { year_rates: mortgageFields.year_rates }),
-                ...(data.lo_date && { letter_of_offer_date: data.lo_date }),
-            })
-            setExtractNotes(notes)
-            setExtractSucceeded(true)
-        } catch (err) {
-            setExtractError(err instanceof Error ? err.message : 'Could not read that file.')
-        } finally {
-            setExtracting(false)
-        }
-    }
+    const [file, setFile] = useState<File | null>(null)
+    /** Where a file already sits in Storage. Kept WITH its file, so a replaced file is never attached from the old path. */
+    const [stored, setStored] = useState<{ file: File; path: string } | null>(null)
+    const [reading, setReading] = useState(false)
+    const [readError, setReadError] = useState<string | null>(null)
+    const [readNotes, setReadNotes] = useState<string[] | null>(null)
+    const [prefill, setPrefill] = useState<Prefill | null>(null)
+    /** Goes up with every new file, so a slow answer about an earlier one is ignored. */
+    const readRun = useRef(0)
+    /** The form as it is now, for the read that finishes many seconds after it started. */
+    const latest = useRef(form)
+    useEffect(() => { latest.current = form }, [form])
 
     function set<K extends keyof FormState>(key: K, value: FormState[K]) {
         setForm(f => ({ ...f, [key]: value }))
-        setFieldErrors(e => ({ ...e, [key as string]: undefined }))
+        setErrors(e => ({ ...e, [key]: undefined }))
+    }
+    // Each answer clears the ones that depend on it.
+    const changeBank = (id: string) => setForm(f => ({ ...f, ...NO_PACKAGE, bank_id: id, case_category: '', banker_name: '', property_type: '' }))
+    const changeCategory = (v: string) => setForm(f => ({ ...f, ...NO_PACKAGE, case_category: v as CaseCategory, banker_name: '', property_type: '' }))
+    const changeBanker = (v: string) => setForm(f => ({ ...f, ...NO_PACKAGE, banker_name: v, property_type: '' }))
+    const changePropertyType = (v: string) => setForm(f => {
+        const next = { ...f, ...NO_PACKAGE, property_type: v }
+        return v ? applyPrefill(next, prefill) : next // the loan fields open now
+    })
+    const changeLockIn = (v: string) => setForm(f => ({ ...f, lock_in_period: v, package_type: '', fixed_years: '', year_rates: Array(parseInt(v) || 0).fill('') }))
+    const changePackageType = (v: string) => setForm(f => ({ ...f, package_type: v as 'fixed' | 'floating', fixed_years: '', year_rates: Array(parseInt(f.lock_in_period) || 0).fill('') }))
+    const changeFixedYears = (v: string) => setForm(f => ({ ...f, fixed_years: v, year_rates: Array(parseInt(f.lock_in_period) || 0).fill('') }))
+    const changeYearRate = (i: number, v: string) => setForm(f => ({ ...f, year_rates: f.year_rates.map((r, n) => (n === i ? v : r)) }))
+
+    function pickFile(next: File | null, read: boolean) {
+        const run = ++readRun.current
+        setFile(next)
+        setReading(false)
+        setReadError(null)
+        setReadNotes(null)
+        setPrefill(null)
+        if (next && read) readLetter(next, run)
     }
 
-    function setYearRate(index: number, value: string) {
-        setForm(f => {
-            const next = [...f.year_rates]
-            next[index] = value
-            return { ...f, year_rates: next }
-        })
+    /** Advisory only: every filled field stays editable and nothing is saved until Submit. */
+    async function readLetter(letter: File, run: number) {
+        const current = () => run === readRun.current
+        setReading(true)
+        try {
+            const path = await uploadFile(letter, 'precase')
+            if (!current()) return
+            setStored({ file: letter, path }) // Submit attaches this copy instead of uploading again
+
+            const json = await getJson<{ data: ExtractedLo; mortgageFields: MortgageFieldPrefill }>('/api/property/cases/extract-lo', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ path, mime: letter.type }),
+                signal: AbortSignal.timeout(75000),
+            })
+            const list = json.data.bank ? await loadBanks().catch(() => []) : []
+            if (!current()) return
+
+            const { data, mortgageFields: m } = json
+            const notes = [...data.notes]
+            const match = data.bank ? matchBank(data.bank, list) : null
+            const chosen = latest.current.bank_id
+            if (data.bank && !match) notes.push(`Bank "${data.bank}" didn’t match any listed bank. Please select it yourself.`)
+            else if (match && chosen && chosen !== match.id) notes.push(`The Letter of Offer shows "${data.bank}" but a different bank is selected. Please check it.`)
+            if (data.subsidy) notes.push(`The Letter of Offer mentions a subsidy: "${data.subsidy}". Enter the amount below if it applies.`)
+
+            const found: Prefill = {
+                ...(data.total_loan_amount > 0 && { outstanding_loan_amount: String(data.total_loan_amount) }),
+                ...(data.tenure_years > 0 && { balance_tenure_months: String(data.tenure_years) }),
+                ...(data.lockin_years != null && data.lockin_years > 0 && { lock_in_period: String(data.lockin_years) }),
+                ...(m.package_type && { package_type: m.package_type }),
+                ...(m.fixed_years && { fixed_years: m.fixed_years }),
+                ...(m.floating_rate_type && { floating_rate_type: m.floating_rate_type }),
+                ...(m.year_rates.length > 0 && { year_rates: m.year_rates }),
+                ...(data.lo_date && { letter_of_offer_date: data.lo_date }),
+            }
+            if (match && !chosen) changeBank(match.id)
+            setForm(f => {
+                const next = { ...f, property_address: f.property_address || data.property_address || '' }
+                return f.property_type ? applyPrefill(next, found) : next
+            })
+            setPrefill(found)
+            setReadNotes(notes)
+        } catch (err) {
+            if (!current()) return
+            const timedOut = err instanceof DOMException && err.name === 'TimeoutError'
+            setReadError(timedOut ? 'Reading that file took too long. You can fill in the details yourself.' : err instanceof Error ? err.message : 'Could not read that file.')
+        } finally {
+            if (current()) setReading(false)
+        }
     }
 
-    // ── Step 3 derived values ─────────────────────────────────────────────────
+    // ── Worked out from the answers ───────────────────────────────────────────
     const bankName = banks.find(b => b.id === form.bank_id)?.name ?? ''
-    const lockInNum = parseInt(form.lock_in_period) || 0
-    const fixedYearsNum = parseInt(form.fixed_years) || 0
-    const loanAmount = parseFloat(form.outstanding_loan_amount) || 0
+    const lockIn = parseInt(form.lock_in_period) || 0
+    const fixedYears = parseInt(form.fixed_years) || 0
+    const loan = parseFloat(form.outstanding_loan_amount) || 0
     const tenureMonths = (parseInt(form.balance_tenure_months) || 0) * 12
-    const commissionPreview = loanAmount > 0 ? calculateCommission(loanAmount) : null
+    const commission = loan > 0 ? calculateCommission(loan) : null
 
-    // Future refinancing projection (used in Step 4)
-    const isFullyFixed = form.package_type === 'fixed' && fixedYearsNum === lockInNum && lockInNum > 0
-    const hasFloating = lockInNum > 0 && !isFullyFixed
-    const avgFixedRate = isFullyFixed && form.year_rates.length > 0
+    const fullyFixed = form.package_type === 'fixed' && fixedYears === lockIn && lockIn > 0
+    const hasFloating = lockIn > 0 && !fullyFixed
+    const avgFixedRate = fullyFixed && form.year_rates.length > 0
         ? form.year_rates.reduce((s, r) => s + (parseFloat(r) || 0), 0) / form.year_rates.length
         : 2.5
-    const futureProjection = loanAmount > 0 && lockInNum > 0 && tenureMonths > lockInNum * 12
-        ? projectAtLockinMaturity({
-            outstandingLoanAmount: loanAmount,
-            annualInterestRate: hasFloating ? 2.5 : avgFixedRate,
-            balanceTenureMonths: tenureMonths,
-            lockinMaturityMonths: lockInNum * 12,
-        })
+    const future = loan > 0 && lockIn > 0 && tenureMonths > lockIn * 12
+        ? projectAtLockinMaturity({ outstandingLoanAmount: loan, annualInterestRate: hasFloating ? 2.5 : avgFixedRate, balanceTenureMonths: tenureMonths, lockinMaturityMonths: lockIn * 12 })
         : null
 
-    const maxYears = form.case_category === 'commercial' ? 3 : 5
-    const lockInOptions = Array.from({ length: maxYears }, (_, i) => String(i + 1))
+    const yearOptions = Array.from({ length: form.case_category === 'commercial' ? 3 : 5 }, (_, i) => String(i + 1))
+    const bankers = form.case_category && bankName ? BANKER_DATA[bankName]?.[form.case_category] ?? [] : []
+    const propertyTypes = form.case_category === 'commercial' ? COMMERCIAL_PROPERTY_TYPES : RESIDENTIAL_PROPERTY_TYPES
 
-    const bankerList: string[] = (form.case_category && bankName)
-        ? (BANKER_DATA[bankName]?.[form.case_category as CaseCategory] ?? [])
-        : []
-
-    const propertyTypes = form.case_category === 'commercial'
-        ? COMMERCIAL_PROPERTY_TYPES
-        : RESIDENTIAL_PROPERTY_TYPES
-
-    // Progressive reveal flags
-    const showCaseCategory = !!form.bank_id
-    const showBanker = showCaseCategory && !!form.case_category
+    // Each part of step 3 opens when the one before it is answered.
+    const showCategory = !!form.bank_id
+    const showBanker = showCategory && !!form.case_category
     const showPropertyType = showBanker && !!form.banker_name
-    const showLoanFields = showPropertyType && !!form.property_type
-    const showPackage = showLoanFields && !!form.outstanding_loan_amount && !!form.balance_tenure_months && lockInNum > 0
-    const showYearRates = showPackage && (
-        form.package_type === 'floating' ||
-        (form.package_type === 'fixed' && fixedYearsNum > 0)
-    )
-    const allYearRatesFilled = form.year_rates.length === lockInNum && lockInNum > 0 && form.year_rates.every(r => r.trim() !== '')
-    const showLetterOfOffer = showYearRates && allYearRatesFilled
-    const step3Complete = showLetterOfOffer // Next button enabled once LOO section visible
+    const showLoan = showPropertyType && !!form.property_type
+    const showPackage = showLoan && !!form.outstanding_loan_amount && !!form.balance_tenure_months && lockIn > 0
+    const showYearRates = showPackage && (form.package_type === 'floating' || (form.package_type === 'fixed' && fixedYears > 0))
+    const step3Done = showYearRates && form.year_rates.length === lockIn && form.year_rates.every(r => r.trim() !== '')
 
-    // ── Scroll refs ──────────────────────────────────────────────────────────
-    const refFormTop       = useRef<HTMLDivElement>(null)
-    const refCaseCategory  = useRef<HTMLDivElement>(null)
-    const refBanker        = useRef<HTMLDivElement>(null)
-    const refPropertyType  = useRef<HTMLDivElement>(null)
-    const refLoanFields    = useRef<HTMLDivElement>(null)
-    const refPackage       = useRef<HTMLDivElement>(null)
-    const refLetterOfOffer = useRef<HTMLDivElement>(null)
+    const step3Hint = !showCategory ? 'Select the bank to continue.'
+        : !showBanker ? 'Choose Residential or Commercial to continue.'
+        : !showPropertyType ? (bankers.length ? 'Select the banker to continue.' : '')
+        : !showLoan ? 'Select the property type to continue.'
+        : !showPackage ? 'Fill in the loan amount, tenure and lock-in period to continue.'
+        : !showYearRates ? (form.package_type === 'fixed' ? 'Choose how many years are fixed to continue.' : 'Choose the package type to continue.')
+        : 'Fill in the rate for every year to continue.'
 
-    function scrollTo(ref: React.RefObject<HTMLDivElement | null>) {
-        requestAnimationFrame(() => {
-            ref.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-        })
-    }
+    const topRef = useRef<HTMLDivElement>(null)
+    const categoryRef = useRevealScroll(showCategory)
+    const bankerRef = useRevealScroll(showBanker)
+    const propertyTypeRef = useRevealScroll(showPropertyType)
+    const loanRef = useRevealScroll(showLoan)
+    // Filled from the Letter of Offer, everything opens at once: stay on the loan amount so it gets checked first.
+    const packageRef = useRevealScroll(showPackage && !prefill?.lock_in_period)
 
-    useEffect(() => { if (showCaseCategory)  scrollTo(refCaseCategory)  }, [showCaseCategory])
-    useEffect(() => { if (showBanker)        scrollTo(refBanker)        }, [showBanker])
-    useEffect(() => { if (showPropertyType)  scrollTo(refPropertyType)  }, [showPropertyType])
-    useEffect(() => { if (showLoanFields)    scrollTo(refLoanFields)    }, [showLoanFields])
-    useEffect(() => { if (showPackage)       scrollTo(refPackage)       }, [showPackage])
-    useEffect(() => { if (showLetterOfOffer) scrollTo(refLetterOfOffer) }, [showLetterOfOffer])
-
-    // Loan/lock-in/rate fields only render once case_category/banker/property_type
-    // are picked manually — apply whatever the LO gave us for those the moment
-    // that section opens, exactly once per extraction.
-    useEffect(() => {
-        if (showLoanFields && pendingPrefill && !extractApplied) {
-            // Never overwrite a value the agent already typed in — extraction
-            // is a head start, not a correction.
-            setForm(f => ({
-                ...f,
-                ...(!f.outstanding_loan_amount && pendingPrefill.outstanding_loan_amount !== undefined && { outstanding_loan_amount: pendingPrefill.outstanding_loan_amount }),
-                ...(!f.balance_tenure_months && pendingPrefill.balance_tenure_months !== undefined && { balance_tenure_months: pendingPrefill.balance_tenure_months }),
-                ...(!f.lock_in_period && pendingPrefill.lock_in_period !== undefined && { lock_in_period: pendingPrefill.lock_in_period }),
-                ...(!f.package_type && pendingPrefill.package_type !== undefined && { package_type: pendingPrefill.package_type }),
-                ...(!f.fixed_years && pendingPrefill.fixed_years !== undefined && { fixed_years: pendingPrefill.fixed_years }),
-                ...(pendingPrefill.floating_rate_type !== undefined && { floating_rate_type: pendingPrefill.floating_rate_type }),
-                ...(f.year_rates.length === 0 && pendingPrefill.year_rates !== undefined && { year_rates: pendingPrefill.year_rates }),
-                ...(!f.letter_of_offer_date && pendingPrefill.letter_of_offer_date !== undefined && { letter_of_offer_date: pendingPrefill.letter_of_offer_date }),
-            }))
-            setExtractApplied(true)
-        }
-    }, [showLoanFields, pendingPrefill, extractApplied])
-
-    // ── Handlers ──────────────────────────────────────────────────────────────
-
-    function handleBankChange(id: string) {
-        setForm(f => ({
-            ...f,
-            bank_id: id,
-            case_category: '', banker_name: '', property_type: '',
-            lock_in_period: '', free_conversion: '', package_type: '', fixed_years: '', year_rates: [],
-        }))
-    }
-
-    function handleCategoryChange(cat: string) {
-        setForm(f => ({
-            ...f,
-            case_category: cat as CaseCategory,
-            banker_name: '', property_type: '',
-            lock_in_period: '', free_conversion: '', package_type: '', fixed_years: '', year_rates: [],
-        }))
-    }
-
-    function handleBankerChange(name: string) {
-        setForm(f => ({
-            ...f,
-            banker_name: name,
-            property_type: '',
-            lock_in_period: '', free_conversion: '', package_type: '', fixed_years: '', year_rates: [],
-        }))
-    }
-
-    function handlePropertyTypeChange(pt: string) {
-        setForm(f => ({
-            ...f,
-            property_type: pt,
-            lock_in_period: '', free_conversion: '', package_type: '', fixed_years: '', year_rates: [],
-        }))
-    }
-
-    function handleLockInChange(val: string) {
-        const n = parseInt(val) || 0
-        setForm(f => ({
-            ...f,
-            lock_in_period: val,
-            package_type: '', fixed_years: '',
-            year_rates: Array(n).fill(''),
-        }))
-    }
-
-    function handlePackageTypeChange(pt: string) {
-        setForm(f => ({
-            ...f,
-            package_type: pt as 'fixed' | 'floating',
-            fixed_years: '',
-            year_rates: pt === 'floating' ? Array(lockInNum).fill('') : Array(lockInNum).fill(''),
-        }))
-    }
-
-    function handleFixedYearsChange(fy: string) {
-        setForm(f => ({ ...f, fixed_years: fy, year_rates: Array(lockInNum).fill('') }))
-    }
-
-    function handleFloatingRateTypeChange(rt: FloatingRateType) {
-        setForm(f => ({ ...f, floating_rate_type: rt }))
-    }
-
-    // ── Validation ────────────────────────────────────────────────────────────
-
-    function validateStep(s: number): boolean {
-        const errors: FieldErrors = {}
-        if (s === 0 && !form.case_type) errors.case_type = 'Please select a case type'
-        if (s === 1) {
-            if (!form.client_name.trim()) errors.client_name = 'Client name is required'
-            if (!form.client_mobile.trim()) errors.client_mobile = 'Mobile number is required'
-            if (!form.client_email.trim()) errors.client_email = 'Email is required'
-        }
-        setFieldErrors(errors)
-        return Object.keys(errors).length === 0
+    function goTo(next: number) {
+        setErrors({})
+        setSubmitError(null)
+        setStep(next)
+        requestAnimationFrame(() => topRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
     }
 
     function handleNext() {
-        if (!validateStep(step)) return
-        setStep(s => s + 1)
-        scrollTo(refFormTop)
-    }
-
-    function handleBack() {
-        setFieldErrors({})
-        setStep(s => s - 1)
-        scrollTo(refFormTop)
+        const found: FieldErrors = {}
+        if (step === 0 && !form.case_type) found.case_type = 'Please select a case type'
+        if (step === 1) {
+            if (!form.client_name.trim()) found.client_name = 'Client name is required'
+            if (!form.client_mobile.trim()) found.client_mobile = 'Mobile number is required'
+            if (!form.client_email.trim()) found.client_email = 'Email is required'
+        }
+        if (Object.keys(found).length) setErrors(found)
+        else goTo(step + 1)
     }
 
     // ── Submit ────────────────────────────────────────────────────────────────
 
-    async function handleSubmit(e: React.FormEvent) {
-        e.preventDefault()
-        if (!form.followup_preference) {
-            setSubmitError('Please select a follow-up preference before submitting.')
-            return
-        }
-        if (!selectedFile) {
-            setSubmitError('Please attach a Letter of Offer or supporting document before submitting.')
-            return
-        }
-        setSubmitting(true)
-        setSubmitError(null)
-
+    /** Returns false instead of throwing: by now the case exists, so this must never look like "not submitted". */
+    async function attachDocument(caseId: string, doc: File): Promise<boolean> {
         try {
-            const payload: Record<string, unknown> = {
-                case_type: form.case_type!,
-                client_name: form.client_name.trim(),
-                client_mobile: form.client_mobile.trim(),
-                client_email: form.client_email.trim(),
-                ...(form.property_address.trim() && { property_address: form.property_address.trim() }),
-                ...(form.bank_id && { bank_id: form.bank_id }),
-                ...(form.case_category && { case_category: form.case_category }),
-                ...(form.banker_name && { banker_name: form.banker_name }),
-                ...(form.property_type && { property_type: form.property_type }),
-                ...(form.outstanding_loan_amount && { outstanding_loan_amount: parseFloat(form.outstanding_loan_amount) }),
-                ...(form.balance_tenure_months && { balance_tenure_months: parseInt(form.balance_tenure_months, 10) * 12 }),
-                ...(form.subsidy_amount && { subsidy_amount: parseFloat(form.subsidy_amount) }),
-                ...(form.lock_in_period && { lock_in_period: parseInt(form.lock_in_period, 10) }),
-                ...(form.free_conversion && { free_conversion: parseInt(form.free_conversion, 10) }),
-                ...(form.package_type && { package_type: form.package_type }),
-                ...(form.fixed_years && { fixed_years: parseInt(form.fixed_years, 10) }),
-                ...(form.floating_rate_type && { floating_rate_type: form.floating_rate_type }),
-                ...(form.year_rates.length > 0 && { year_rates: form.year_rates }),
-                ...(form.letter_of_offer_date && { letter_of_offer_date: form.letter_of_offer_date }),
-                ...(form.followup_preference && { followup_preference: form.followup_preference }),
-                ...(form.notes.trim() && { notes: form.notes.trim() }),
-            }
-
-            const res = await fetch('/api/property/cases', {
+            const path = stored?.file === doc ? stored.path : await uploadFile(doc, caseId)
+            setStored({ file: doc, path })
+            await getJson(`/api/property/cases/${caseId}/documents`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(payload),
+                body: JSON.stringify({ file_url: path, file_name: doc.name, file_type: doc.type }),
             })
-
-            const json = await res.json()
-
-            if (!res.ok) {
-                if (json.fields) setFieldErrors(json.fields)
-                else setSubmitError(json.error ?? 'Failed to submit case. Please try again.')
-                return
-            }
-
-            const caseId: string = json.data.id
-
-            if (selectedFile) {
-                try {
-                    if (loStoragePath) {
-                        // Already uploaded to Storage when the LO was attached in
-                        // Step 3 (for auto-extraction) — just point the case at it
-                        // rather than uploading the same bytes again.
-                        await fetch(`/api/property/cases/${caseId}/documents`, {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({ file_url: loStoragePath, file_name: selectedFile.name, file_type: selectedFile.type }),
-                        })
-                    } else {
-                        const { data: { user } } = await supabase.auth.getUser()
-                        if (user) {
-                            const ext = selectedFile.name.split('.').pop()
-                            const path = `${user.id}/${caseId}/${Date.now()}.${ext}`
-                            const { error: uploadError } = await supabase.storage
-                                .from('property-documents')
-                                .upload(path, selectedFile)
-
-                            if (!uploadError) {
-                                await fetch(`/api/property/cases/${caseId}/documents`, {
-                                    method: 'POST',
-                                    headers: { 'Content-Type': 'application/json' },
-                                    body: JSON.stringify({ file_url: path, file_name: selectedFile.name, file_type: selectedFile.type }),
-                                })
-                            }
-                        }
-                    }
-                } catch {
-                    // Document upload is non-fatal
-                }
-            }
-
-            refreshCases()
-            router.push(`/property/cases/${caseId}?submitted=true`)
+            return true
         } catch {
-            setSubmitError('An unexpected error occurred. Please try again.')
-        } finally {
-            setSubmitting(false)
+            return false
         }
     }
 
-    // ── Render ────────────────────────────────────────────────────────────────
+    async function handleSubmit(e: React.FormEvent) {
+        e.preventDefault()
+        if (step !== 3) return handleNext() // Enter on an earlier step
+        if (submitting) return
+        if (!form.followup_preference) return setSubmitError('Please choose who will follow up before submitting.')
+        if (!file) return setSubmitError('Please attach a Letter of Offer or supporting document before submitting.')
+        setSubmitting(true)
+        setSubmitError(null)
+
+        let caseId: string
+        try {
+            const res = await fetch('/api/property/cases', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    case_type: form.case_type,
+                    client_name: form.client_name.trim(),
+                    client_mobile: form.client_mobile.trim(),
+                    client_email: form.client_email.trim(),
+                    ...(form.property_address.trim() && { property_address: form.property_address.trim() }),
+                    ...(form.bank_id && { bank_id: form.bank_id }),
+                    ...(form.case_category && { case_category: form.case_category }),
+                    ...(form.banker_name && { banker_name: form.banker_name }),
+                    ...(form.property_type && { property_type: form.property_type }),
+                    ...(form.outstanding_loan_amount && { outstanding_loan_amount: parseFloat(form.outstanding_loan_amount) }),
+                    ...(form.balance_tenure_months && { balance_tenure_months: parseInt(form.balance_tenure_months, 10) * 12 }),
+                    ...(form.subsidy_amount && { subsidy_amount: parseFloat(form.subsidy_amount) }),
+                    ...(form.lock_in_period && { lock_in_period: parseInt(form.lock_in_period, 10) }),
+                    ...(form.free_conversion && { free_conversion: parseInt(form.free_conversion, 10) }),
+                    ...(form.package_type && { package_type: form.package_type }),
+                    ...(form.fixed_years && { fixed_years: parseInt(form.fixed_years, 10) }),
+                    ...(form.floating_rate_type && { floating_rate_type: form.floating_rate_type }),
+                    ...(form.year_rates.length > 0 && { year_rates: form.year_rates }),
+                    ...(form.letter_of_offer_date && { letter_of_offer_date: form.letter_of_offer_date }),
+                    followup_preference: form.followup_preference,
+                    ...(form.notes.trim() && { notes: form.notes.trim() }),
+                }),
+            })
+            const json = await res.json().catch(() => null)
+            if (!res.ok || !json?.data?.id) {
+                setSubmitError(json?.error ?? 'Couldn’t submit this case. Please try again.')
+                setSubmitting(false)
+                return
+            }
+            caseId = json.data.id
+        } catch {
+            setSubmitError('We couldn’t confirm that this case was submitted. Check your Cases list before trying again.')
+            setSubmitting(false)
+            return
+        }
+
+        refreshCases()
+        if (await attachDocument(caseId, file)) return router.push(`/property/cases/${caseId}?submitted=true`) // button stays busy until the case opens
+        setUnattached(caseId)
+        setSubmitting(false)
+    }
+
+    async function retryAttach() {
+        if (!unattached || !file) return
+        setSubmitting(true)
+        if (await attachDocument(unattached, file)) return router.push(`/property/cases/${unattached}?submitted=true`)
+        setSubmitting(false)
+        setSubmitError('Still couldn’t attach it. Try again in a moment, or send it to the TLC team.')
+    }
+
+    if (unattached) {
+        return (
+            <div className="max-w-2xl mx-auto">
+                <div className="card p-8 flex flex-col items-center text-center gap-3" role="alert">
+                    <span className="w-14 h-14 rounded-2xl bg-amber-50 flex items-center justify-center"><FileWarning size={26} className="text-amber-600" /></span>
+                    <h1 className="text-lg font-bold text-slate-900">Case submitted, but the document didn’t attach</h1>
+                    <p className="text-sm text-slate-600 max-w-md">{form.client_name.trim()}’s case is saved. <span className="wrap-anywhere">{file?.name}</span> still needs to be attached.</p>
+                    {submitError && <p className="text-sm text-red-600">{submitError}</p>}
+                    <div className="flex flex-wrap justify-center gap-3 mt-2">
+                        <button type="button" onClick={retryAttach} disabled={submitting} className="btn-emerald disabled:opacity-60">
+                            {submitting ? <><Loader2 size={15} className="animate-spin" /> Attaching…</> : 'Try again'}
+                        </button>
+                        <button type="button" onClick={() => router.push(`/property/cases/${unattached}?submitted=true&document=missing`)} disabled={submitting} className="btn-outline">Open the case</button>
+                    </div>
+                </div>
+            </div>
+        )
+    }
 
     return (
-        <div ref={refFormTop} style={{ maxWidth: 640, margin: '0 auto' }}>
-            <button
-                onClick={() => router.push('/property/cases')}
-                style={{
-                    display: 'flex', alignItems: 'center', gap: 6, fontSize: 13,
-                    color: '#94a3b8', background: 'none', border: 'none',
-                    cursor: 'pointer', marginBottom: 20, padding: 0, fontWeight: 500,
-                }}
-                onMouseEnter={e => (e.currentTarget.style.color = '#475569')}
-                onMouseLeave={e => (e.currentTarget.style.color = '#94a3b8')}
-            >
-                <ChevronLeft size={15} /> Back to Cases
-            </button>
-
-            <div style={{ marginBottom: 28 }}>
-                <h1 style={{ fontSize: 24, fontWeight: 800, color: '#052d4a', letterSpacing: '-0.02em' }}>Submit a New Case</h1>
-                <p style={{ fontSize: 14, color: '#64748b', marginTop: 5 }}>Fill in the details below to track your mortgage opportunity.</p>
+        <div ref={topRef} className={`max-w-2xl mx-auto flex flex-col gap-5 ${REVEAL}`}>
+            <div>
+                <BackLink href="/property/cases">Back to Cases</BackLink>
+                <h1 className="ios-page-title flex items-center gap-2 mt-1"><Briefcase size={22} className="text-[#34d399]" /> Submit a New Case</h1>
+                <p className="page-subtitle">Fill in the details below to track your mortgage opportunity.</p>
             </div>
 
             <StepBar current={step} />
 
-            {submitError && (
-                <div style={{ marginBottom: 20 }}>
-                    <InlineAlert type="error" message={submitError} onDismiss={() => setSubmitError(null)} />
-                </div>
-            )}
-
-            <form onSubmit={handleSubmit}>
-
-                {/* ── Step 1: Case Type ── */}
+            <form onSubmit={handleSubmit} noValidate>
                 {step === 0 && (
-                    <div className="card" style={{ padding: 28 }}>
-                        <StepHeading step={1} icon={Briefcase} iconBg="#ecfdf5" iconColor="#059669"
-                            title="What type of case is this?" />
-                        <CaseTypeSelector
-                            value={form.case_type}
-                            onChange={v => {
-                                set('case_type', v)
-                                setFieldErrors({})
-                                setTimeout(() => setStep(1), 280)
-                            }}
-                            error={fieldErrors.case_type}
-                        />
-                        {fieldErrors.case_type && (
-                            <p style={{ marginTop: 8, fontSize: 12, color: '#dc2626', display: 'flex', alignItems: 'center', gap: 4 }}>
-                                <AlertCircle size={11} />{fieldErrors.case_type}
-                            </p>
-                        )}
-                        <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 24 }}>
-                            <button type="button" onClick={handleNext} className="btn-emerald" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                                Next <ChevronRight size={15} />
-                            </button>
-                        </div>
-                    </div>
+                    <StepCard step={1} icon={Briefcase} title="What type of case is this?">
+                        <CaseTypeSelector value={form.case_type} onChange={v => { set('case_type', v); setTimeout(() => setStep(1), 280) }} />
+                        {errors.case_type && <FieldError>{errors.case_type}</FieldError>}
+                        <StepNav onNext={handleNext} />
+                    </StepCard>
                 )}
 
-                {/* ── Step 2: Client Information ── */}
                 {step === 1 && (
-                    <div className="card" style={{ padding: 28 }}>
-                        <StepHeading step={2} icon={User} iconBg="#eff6ff" iconColor="#3b82f6"
-                            title="Client Information" subtitle="Who is the mortgage for?" />
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-                            <Field label="Full Name" required error={fieldErrors.client_name}>
-                                <TextInput value={form.client_name} onChange={v => set('client_name', v)} placeholder="Jane Tan" hasError={!!fieldErrors.client_name} />
+                    <StepCard step={2} icon={User} title="Client Information" subtitle="Who is the mortgage for?">
+                        <div className="flex flex-col gap-4">
+                            <Field label="Full Name" required error={errors.client_name}>
+                                <TextInput value={form.client_name} onChange={v => set('client_name', v)} placeholder="Jane Tan" hasError={!!errors.client_name} />
                             </Field>
-                            <Field label="Mobile Number" required error={fieldErrors.client_mobile}>
-                                <TextInput value={form.client_mobile} onChange={v => set('client_mobile', v)} placeholder="+65 9123 4567" hasError={!!fieldErrors.client_mobile} />
+                            <Field label="Mobile Number" required error={errors.client_mobile}>
+                                <TextInput type="tel" value={form.client_mobile} onChange={v => set('client_mobile', v)} placeholder="+65 9123 4567" hasError={!!errors.client_mobile} />
                             </Field>
-                            <Field label="Email" required error={fieldErrors.client_email}>
-                                <TextInput value={form.client_email} onChange={v => set('client_email', v)} placeholder="jane@email.com" type="email" hasError={!!fieldErrors.client_email} />
+                            <Field label="Email" required error={errors.client_email}>
+                                <TextInput type="email" value={form.client_email} onChange={v => set('client_email', v)} placeholder="jane@email.com" hasError={!!errors.client_email} />
                             </Field>
                         </div>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 28 }}>
-                            <button type="button" onClick={handleBack} className="btn-ghost" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                                <ChevronLeft size={15} /> Back
-                            </button>
-                            <button type="button" onClick={handleNext} className="btn-emerald" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                                Next <ChevronRight size={15} />
-                            </button>
-                        </div>
-                    </div>
+                        <StepNav onBack={() => goTo(0)} onNext={handleNext} />
+                    </StepCard>
                 )}
 
-                {/* ── Step 3: Mortgage Details (Progressive Reveal) ── */}
                 {step === 2 && (
-                    <div className="card" style={{ padding: 28 }}>
-                        <StepHeading step={3} icon={Building2} iconBg="#fef3c7" iconColor="#d97706"
-                            title="Mortgage Details"
-                            subtitle="Each section opens as you complete the previous one." />
-
-                        {/* Upload Letter of Offer — auto-fills the fields below */}
-                        <div style={{ marginBottom: 24 }}>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4 }}>
-                                <Sparkles size={14} color="#d97706" />
-                                <p style={{ fontSize: 13, fontWeight: 600, color: '#374151' }}>Upload your Letter of Offer</p>
+                    <StepCard step={3} icon={Building2} title="Mortgage Details" subtitle="Each section opens as you complete the previous one.">
+                        <div className="mb-6">
+                            <p className="text-sm font-semibold text-slate-700 flex items-center gap-1.5"><Sparkles size={14} className="text-amber-600" /> Upload your Letter of Offer</p>
+                            <p className="text-xs text-slate-500 mt-1 mb-3">We’ll try to fill in the details below from it. You can also skip this and enter everything yourself.</p>
+                            <DocumentUploader selectedFile={file} onFileSelect={f => pickFile(f, true)} />
+                            <div aria-live="polite">
+                                {reading && <p className="flex items-center gap-2 mt-3 text-[13px] text-slate-600"><Loader2 size={14} className="animate-spin" /> Reading your Letter of Offer…</p>}
+                                {readError && <div className="mt-3"><InlineAlert type="error" message={readError} onDismiss={() => setReadError(null)} /></div>}
+                                {readNotes && (
+                                    <div className="mt-3">
+                                        <InlineAlert type="info" message="Read from your Letter of Offer. Please check every field below." />
+                                        {readNotes.length > 0 && <ul className="-mt-2 list-disc pl-5 text-xs text-amber-800 flex flex-col gap-1">{readNotes.map((n, i) => <li key={i}>{n}</li>)}</ul>}
+                                    </div>
+                                )}
                             </div>
-                            <p style={{ fontSize: 12, color: '#94a3b8', marginBottom: 12 }}>
-                                We&apos;ll try to auto-fill the details below from it. You can also skip this and enter everything manually.
-                            </p>
-                            <DocumentUploader
-                                selectedFile={selectedFile}
-                                onFileSelect={file => {
-                                    setSelectedFile(file)
-                                    if (file) {
-                                        runExtractLo(file)
-                                    } else {
-                                        setExtractError(null); setExtractSucceeded(false)
-                                        setExtractNotes([]); setPendingPrefill(null); setExtractApplied(false)
-                                        setLoStoragePath(null)
-                                    }
-                                }}
-                            />
-                            {extracting && (
-                                <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 12, fontSize: 13, color: '#64748b' }}>
-                                    <Loader2 size={14} className="animate-spin" /> Reading your Letter of Offer…
-                                </div>
-                            )}
-                            {extractError && (
-                                <div style={{ marginTop: 12 }}>
-                                    <InlineAlert type="error" message={extractError} onDismiss={() => setExtractError(null)} />
-                                </div>
-                            )}
-                            {extractSucceeded && !extracting && (
-                                <div style={{ marginTop: 12 }}>
-                                    <InlineAlert type="info" message="Extracted from your Letter of Offer — please review the fields below." />
-                                    {extractNotes.length > 0 && (
-                                        <ul style={{ marginTop: -8, marginBottom: 16, paddingLeft: 18, fontSize: 12, color: '#92400e' }}>
-                                            {extractNotes.map((n, i) => <li key={i}>{n}</li>)}
-                                        </ul>
-                                    )}
-                                </div>
-                            )}
                         </div>
 
-                        {/* Section A — Bank */}
-                        <Field label="Bank" required>
-                            <BankDropdown value={form.bank_id} onChange={handleBankChange} />
-                        </Field>
+                        <Field label="Bank" required><BankDropdown value={form.bank_id} onChange={changeBank} /></Field>
 
-                        {/* Section B — Case Category */}
-                        {showCaseCategory && (
-                            <div ref={refCaseCategory} style={{ scrollMarginTop: 16 }}>
-                                <SectionDivider label="Case Type" />
-                                <PillToggle
-                                    options={[{ value: 'residential', label: 'Residential' }, { value: 'commercial', label: 'Commercial' }]}
-                                    value={form.case_category}
-                                    onChange={handleCategoryChange}
-                                />
+                        {showCategory && (
+                            <div ref={categoryRef} className={REVEAL}>
+                                <Divider>Category</Divider>
+                                <Pills options={[{ value: 'residential', label: 'Residential' }, { value: 'commercial', label: 'Commercial' }]} value={form.case_category} onChange={changeCategory} />
                             </div>
                         )}
 
-                        {/* Section C — Banker */}
                         {showBanker && (
-                            <div ref={refBanker} style={{ scrollMarginTop: 16 }}>
-                                <SectionDivider label="Banker" />
-                                {bankerList.length === 0 ? (
-                                    <p style={{ fontSize: 13, color: '#94a3b8', fontStyle: 'italic' }}>
-                                        No bankers listed for this bank / category combination.
-                                    </p>
+                            <div ref={bankerRef} className={REVEAL}>
+                                <Divider>Banker</Divider>
+                                {bankers.length === 0 ? (
+                                    <InlineAlert type="warning" message={`No ${form.case_category} banker is listed for ${bankName || 'this bank'} yet. Please contact TLC to submit this case.`} />
                                 ) : (
-                                    <select
-                                        value={form.banker_name}
-                                        onChange={e => handleBankerChange(e.target.value)}
-                                        style={selectStyle}
-                                    >
+                                    <Select value={form.banker_name} onChange={changeBanker} label="Banker">
                                         <option value="">Select banker</option>
-                                        {bankerList.map(name => (
-                                            <option key={name} value={name}>{name}</option>
-                                        ))}
-                                    </select>
+                                        {bankers.map(n => <option key={n} value={n}>{n}</option>)}
+                                    </Select>
                                 )}
                             </div>
                         )}
 
-                        {/* Section D — Property Type */}
                         {showPropertyType && (
-                            <div ref={refPropertyType} style={{ scrollMarginTop: 16 }}>
-                                <SectionDivider label="Property Type" />
-                                <select
-                                    value={form.property_type}
-                                    onChange={e => handlePropertyTypeChange(e.target.value)}
-                                    style={selectStyle}
-                                >
-                                    <option value="">Select property type</option>
-                                    {propertyTypes.map(pt => (
-                                        <option key={pt} value={pt}>{pt}</option>
-                                    ))}
-                                </select>
-                                <div style={{ marginTop: 16 }}>
+                            <div ref={propertyTypeRef} className={REVEAL}>
+                                <Divider>Property</Divider>
+                                <div className="flex flex-col gap-4">
+                                    <Field label="Property Type" required>
+                                        <Select value={form.property_type} onChange={changePropertyType}>
+                                            <option value="">Select property type</option>
+                                            {propertyTypes.map(t => <option key={t} value={t}>{t}</option>)}
+                                        </Select>
+                                    </Field>
                                     <Field label="Property Address (optional)">
-                                        <TextInput
-                                            value={form.property_address}
-                                            onChange={v => set('property_address', v)}
-                                            placeholder="123 Example Ave #01-01 Singapore 123456"
-                                        />
+                                        <TextInput value={form.property_address} onChange={v => set('property_address', v)} placeholder="123 Example Ave #01-01 Singapore 123456" />
                                     </Field>
                                 </div>
                             </div>
                         )}
 
-                        {/* Section E — Loan Fields */}
-                        {showLoanFields && (
-                            <div ref={refLoanFields} style={{ scrollMarginTop: 16 }}>
-                                <SectionDivider label="Loan Details" />
-                                <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-                                    <Field label="Loan Amount (S$)" required>
-                                        <TextInput value={form.outstanding_loan_amount} onChange={v => set('outstanding_loan_amount', v)} placeholder="500000" type="number" />
+                        {showLoan && (
+                            <div ref={loanRef} className={REVEAL}>
+                                <Divider>Loan Details</Divider>
+                                <div className="grid sm:grid-cols-2 gap-4">
+                                    <Field label="Loan Amount (S$)" required><NumberInput value={form.outstanding_loan_amount} onChange={v => set('outstanding_loan_amount', v)} group placeholder="500,000" /></Field>
+                                    <Field label="Tenure (years)" required><NumberInput value={form.balance_tenure_months} onChange={v => set('balance_tenure_months', v)} decimals={0} placeholder="20" /></Field>
+                                    <Field label="Lock-in Period" required>
+                                        <Select value={form.lock_in_period} onChange={changeLockIn}>
+                                            <option value="">Select years</option>
+                                            {yearOptions.map(y => <option key={y} value={y}>{yearsText(y)}</option>)}
+                                        </Select>
                                     </Field>
-                                    <Field label="Tenure (years)" required>
-                                        <TextInput value={form.balance_tenure_months} onChange={v => set('balance_tenure_months', v)} placeholder="20" type="number" />
+                                    <Field label="Free Conversion">
+                                        <Select value={form.free_conversion} onChange={v => set('free_conversion', v)}>
+                                            <option value="">Select years</option>
+                                            {yearOptions.map(y => <option key={y} value={y}>{yearsText(y)}</option>)}
+                                        </Select>
                                     </Field>
-                                    <Field label="Subsidy Provided (S$)">
-                                        <TextInput value={form.subsidy_amount} onChange={v => set('subsidy_amount', v)} placeholder="e.g. 2000" type="number" />
-                                    </Field>
-                                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
-                                        <Field label="Lock-in Period" required>
-                                            <select value={form.lock_in_period} onChange={e => handleLockInChange(e.target.value)} style={selectStyle}>
-                                                <option value="">Select years</option>
-                                                {lockInOptions.map(y => (
-                                                    <option key={y} value={y}>{y} {parseInt(y) === 1 ? 'year' : 'years'}</option>
-                                                ))}
-                                            </select>
-                                        </Field>
-                                        <Field label="Free Conversion">
-                                            <select value={form.free_conversion} onChange={e => set('free_conversion', e.target.value)} style={selectStyle}>
-                                                <option value="">Select years</option>
-                                                {lockInOptions.map(y => (
-                                                    <option key={y} value={y}>{y} {parseInt(y) === 1 ? 'year' : 'years'}</option>
-                                                ))}
-                                            </select>
-                                        </Field>
-                                    </div>
+                                    <Field label="Subsidy Provided (S$)"><NumberInput value={form.subsidy_amount} onChange={v => set('subsidy_amount', v)} group placeholder="e.g. 2,000" /></Field>
                                 </div>
-
-                                {commissionPreview && (
-                                    <div style={{
-                                        marginTop: 20, borderRadius: 12,
-                                        background: 'linear-gradient(135deg, #059669 0%, #065f46 100%)',
-                                        padding: '18px 22px',
-                                    }}>
-                                        <p style={{ fontSize: 10, fontWeight: 700, color: '#a7f3d0', textTransform: 'uppercase', letterSpacing: '0.09em', marginBottom: 12 }}>
-                                            Estimated Commission
-                                        </p>
-                                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px 28px', alignItems: 'flex-end' }}>
-                                            <div>
-                                                <p style={{ fontSize: 10, color: '#6ee7b7', marginBottom: 3 }}>Your Share (90%)</p>
-                                                <p style={{ fontSize: 26, fontWeight: 800, color: 'white', letterSpacing: '-0.03em', lineHeight: 1 }}>
-                                                    {formatCurrency(commissionPreview.agent)}
-                                                </p>
-                                            </div>
-                                            <div>
-                                                <p style={{ fontSize: 10, color: '#6ee7b7', marginBottom: 3 }}>Gross</p>
-                                                <p style={{ fontSize: 17, fontWeight: 700, color: 'rgba(255,255,255,0.85)', lineHeight: 1 }}>
-                                                    {formatCurrency(commissionPreview.gross)}
-                                                </p>
-                                            </div>
-                                        </div>
-                                        <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginTop: 12, paddingTop: 12, borderTop: '1px solid rgba(255,255,255,0.15)' }}>
-                                            <CheckCircle2 size={12} color="#a7f3d0" />
-                                            <span style={{ fontSize: 11, color: '#a7f3d0' }}>Estimate based on loan amount</span>
-                                        </div>
-                                    </div>
-                                )}
+                                {commission && <div className="mt-5"><CommissionPanel title="Estimated Commission" agent={commission.agent} gross={commission.gross}>Estimate based on loan amount</CommissionPanel></div>}
                             </div>
                         )}
 
-                        {/* Section F — Package Details */}
                         {showPackage && (
-                            <div ref={refPackage} style={{ scrollMarginTop: 16 }}>
-                                <SectionDivider label="Package Details" />
-                                <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-                                    <div>
-                                        <p style={{ fontSize: 12, color: '#64748b', marginBottom: 8, fontWeight: 500 }}>Package Type</p>
-                                        <PillToggle
-                                            options={[{ value: 'fixed', label: 'Fixed' }, { value: 'floating', label: 'Floating' }]}
-                                            value={form.package_type}
-                                            onChange={handlePackageTypeChange}
-                                        />
-                                    </div>
-
+                            <div ref={packageRef} className={REVEAL}>
+                                <Divider>Package Details</Divider>
+                                <div className="flex flex-col gap-4">
+                                    <Field label="Package Type" required group>
+                                        <Pills options={[{ value: 'fixed', label: 'Fixed' }, { value: 'floating', label: 'Floating' }]} value={form.package_type} onChange={changePackageType} />
+                                    </Field>
                                     {form.package_type === 'fixed' && (
-                                        <div>
-                                            <p style={{ fontSize: 12, color: '#64748b', marginBottom: 8, fontWeight: 500 }}>
-                                                Fixed for how many years?
-                                            </p>
-                                            <YearPills max={lockInNum} value={form.fixed_years} onChange={handleFixedYearsChange} />
-                                        </div>
+                                        <Field label="Fixed for how many years?" required group>
+                                            <Pills options={yearOptions.slice(0, lockIn).map(y => ({ value: y, label: y }))} value={form.fixed_years} onChange={changeFixedYears} />
+                                        </Field>
                                     )}
-
-                                    {/* Year-by-year rate rows */}
                                     {showYearRates && (
-                                        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                                            <p style={{ fontSize: 12, color: '#64748b', fontWeight: 500 }}>Interest Rates by Year</p>
-                                            {Array.from({ length: lockInNum }, (_, i) => {
-                                                const isFixed = i < fixedYearsNum
-                                                return (
-                                                    <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                                                        <span style={{ fontSize: 12, fontWeight: 600, color: '#64748b', width: 44, flexShrink: 0 }}>
-                                                            Yr {i + 1}
+                                        <Field label="Interest Rates by Year" required group>
+                                            <div className="flex flex-col gap-2.5">
+                                                {Array.from({ length: lockIn }, (_, i) => (
+                                                    <div key={i} className="flex items-center gap-2.5">
+                                                        <span className="w-10 shrink-0 text-[13px] font-semibold text-slate-600">Yr {i + 1}</span>
+                                                        <span className="flex-1 min-w-0"><NumberInput value={form.year_rates[i] ?? ''} onChange={v => changeYearRate(i, v)} decimals={4} suffix="%" placeholder="0.00" label={`Year ${i + 1} rate`} /></span>
+                                                        <span className="w-32 shrink-0">
+                                                            {i < fixedYears ? <span className="text-[13px] font-bold text-[#052d4a] pl-3.5">Fixed</span> : (
+                                                                <Select value={form.floating_rate_type} onChange={v => set('floating_rate_type', v as FloatingRateType)} label={`Year ${i + 1} benchmark`}>
+                                                                    {FLOATING_RATE_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
+                                                                </Select>
+                                                            )}
                                                         </span>
-                                                        <div style={{ position: 'relative', flex: 1 }}>
-                                                            <input
-                                                                type="number"
-                                                                value={form.year_rates[i] ?? ''}
-                                                                onChange={e => setYearRate(i, e.target.value)}
-                                                                placeholder="0.00"
-                                                                style={{
-                                                                    width: '100%', padding: '10px 14px', paddingRight: 36,
-                                                                    fontSize: 14, borderRadius: 8,
-                                                                    border: '1px solid #d1d5db', outline: 'none', color: '#0f172a',
-                                                                }}
-                                                                onFocus={e => { e.target.style.borderColor = '#059669'; e.target.style.boxShadow = '0 0 0 3px rgba(5,150,105,0.12)' }}
-                                                                onBlur={e => { e.target.style.borderColor = '#d1d5db'; e.target.style.boxShadow = 'none' }}
-                                                            />
-                                                            <span style={{ position: 'absolute', right: 12, top: '50%', transform: 'translateY(-50%)', fontSize: 13, color: '#94a3b8', fontWeight: 600 }}>%</span>
-                                                        </div>
-                                                        {isFixed ? (
-                                                            <span style={{ fontSize: 12, fontWeight: 700, color: '#052d4a', width: 100, flexShrink: 0 }}>Fixed</span>
-                                                        ) : (
-                                                            <select
-                                                                value={form.floating_rate_type}
-                                                                onChange={e => handleFloatingRateTypeChange(e.target.value as FloatingRateType)}
-                                                                style={{ ...selectStyle, width: 110, flexShrink: 0, padding: '10px 10px', fontSize: 12 }}
-                                                            >
-                                                                {FLOATING_RATE_TYPES.map(rt => (
-                                                                    <option key={rt} value={rt}>{rt}</option>
-                                                                ))}
-                                                            </select>
-                                                        )}
                                                     </div>
-                                                )
-                                            })}
-                                        </div>
+                                                ))}
+                                            </div>
+                                        </Field>
                                     )}
                                 </div>
                             </div>
                         )}
 
-                        {/* Section G — Date of Letter of Offer */}
-                        {showLetterOfOffer && (
-                            <div ref={refLetterOfOffer} style={{ scrollMarginTop: 16 }}>
-                                <SectionDivider label="Letter of Offer" />
-                                <Field label="Date of Letter of Offer">
-                                    <input
-                                        type="date"
-                                        value={form.letter_of_offer_date}
-                                        onChange={e => set('letter_of_offer_date', e.target.value)}
-                                        style={{ ...selectStyle }}
-                                        onFocus={e => { e.target.style.borderColor = '#059669'; e.target.style.boxShadow = '0 0 0 3px rgba(5,150,105,0.12)' }}
-                                        onBlur={e => { e.target.style.borderColor = '#d1d5db'; e.target.style.boxShadow = 'none' }}
-                                    />
-                                </Field>
-                            </div>
+                        {step3Done && (
+                            <>
+                                <Divider>Letter of Offer</Divider>
+                                <Field label="Date of Letter of Offer"><TextInput type="date" value={form.letter_of_offer_date} onChange={v => set('letter_of_offer_date', v)} /></Field>
+                            </>
                         )}
 
-                        {/* Nav */}
-                        <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 32 }}>
-                            <button type="button" onClick={handleBack} className="btn-ghost" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                                <ChevronLeft size={15} /> Back
-                            </button>
-                            {step3Complete && (
-                                <button type="button" onClick={handleNext} className="btn-emerald" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                                    Next <ChevronRight size={15} />
-                                </button>
-                            )}
-                        </div>
-                    </div>
+                        <StepNav onBack={() => goTo(1)} onNext={step3Done ? handleNext : undefined} hint={step3Hint} />
+                    </StepCard>
                 )}
 
-                {/* ── Step 4: Review & Submit ── */}
                 {step === 3 && (
-                    <div className="card" style={{ padding: 28 }}>
-                        <StepHeading step={4} icon={FileText} iconBg="#f5f3ff" iconColor="#7c3aed"
-                            title="Review & Submit" subtitle="Confirm your details, choose your follow-up preference, then submit." />
+                    <StepCard step={4} icon={FileText} title="Review & Submit" subtitle="Confirm your details, choose your follow-up preference, then submit.">
+                        <Summary title="Client Details" rows={[['Name', form.client_name], ['Mobile', form.client_mobile], ['Email', form.client_email]]} />
+                        <Summary title="Bank & Banker Details" rows={[
+                            ['Case Type', form.case_type && CASE_TYPE_LABELS[form.case_type]],
+                            ['Bank', bankName],
+                            ['Category', form.case_category && (form.case_category === 'residential' ? 'Residential' : 'Commercial')],
+                            ['Banker', form.banker_name],
+                            ['Property Type', form.property_type],
+                            ['Property Address', form.property_address.trim()],
+                        ]} />
+                        <Summary title="Package Details" rows={[
+                            ['Loan Amount', loan > 0 && money(loan)],
+                            ['Tenure', form.balance_tenure_months && yearsText(form.balance_tenure_months)],
+                            ['Subsidy', form.subsidy_amount && money(parseFloat(form.subsidy_amount) || 0)],
+                            ['Lock-in Period', form.lock_in_period && yearsText(form.lock_in_period)],
+                            ['Free Conversion', form.free_conversion && yearsText(form.free_conversion)],
+                            ['Package Type', form.package_type && (form.package_type === 'fixed' ? `Fixed (${form.fixed_years} yr fixed)` : 'Floating')],
+                            ...form.year_rates.map((r, i): [string, string] => [`Year ${i + 1}`, i < fixedYears ? `${r}% Fixed` : `${r}% + ${form.floating_rate_type}`]),
+                            ['Letter of Offer', form.letter_of_offer_date && formatDate(form.letter_of_offer_date)],
+                        ]} />
 
-                        {/* ── Client Details ── */}
-                        <SummarySection title="Client Details">
-                            <SummaryRow label="Name" value={form.client_name || '—'} />
-                            <SummaryRow label="Mobile" value={form.client_mobile || '—'} />
-                            <SummaryRow label="Email" value={form.client_email || '—'} />
-                        </SummarySection>
-
-                        {/* ── Bank & Banker Details ── */}
-                        <SummarySection title="Bank & Banker Details">
-                            <SummaryRow label="Case Type (Step 1)" value={form.case_type ? form.case_type.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase()) : '—'} />
-                            {bankName && <SummaryRow label="Bank" value={bankName} />}
-                            {form.case_category && <SummaryRow label="Category" value={form.case_category === 'residential' ? 'Residential' : 'Commercial'} />}
-                            {form.banker_name && <SummaryRow label="Banker" value={form.banker_name} />}
-                            {form.property_type && <SummaryRow label="Property Type" value={form.property_type} />}
-                        </SummarySection>
-
-                        {/* ── Package Details ── */}
-                        <SummarySection title="Package Details">
-                            {form.outstanding_loan_amount && (
-                                <SummaryRow label="Loan Amount" value={`S$${parseInt(form.outstanding_loan_amount).toLocaleString()}`} />
-                            )}
-                            {form.balance_tenure_months && <SummaryRow label="Tenure" value={`${form.balance_tenure_months} ${parseInt(form.balance_tenure_months) === 1 ? 'year' : 'years'}`} />}
-                            {form.subsidy_amount && <SummaryRow label="Subsidy" value={`S$${parseInt(form.subsidy_amount).toLocaleString()}`} />}
-                            {form.lock_in_period && <SummaryRow label="Lock-in Period" value={`${form.lock_in_period} ${form.lock_in_period === '1' ? 'year' : 'years'}`} />}
-                            {form.free_conversion && <SummaryRow label="Free Conversion" value={`${form.free_conversion} ${form.free_conversion === '1' ? 'year' : 'years'}`} />}
-                            {form.package_type && (
-                                <SummaryRow label="Package Type" value={form.package_type === 'fixed' ? `Fixed (${form.fixed_years} yr fixed)` : 'Floating'} />
-                            )}
-                            {form.year_rates.length > 0 && form.year_rates.map((r, i) => {
-                                const isFixed = i < fixedYearsNum
-                                return (
-                                    <SummaryRow
-                                        key={i}
-                                        label={`Year ${i + 1}`}
-                                        value={isFixed ? `${r}% Fixed` : `${r}% + ${form.floating_rate_type}`}
-                                    />
-                                )
-                            })}
-                            {form.letter_of_offer_date && (
-                                <SummaryRow label="Letter of Offer" value={new Date(form.letter_of_offer_date).toLocaleDateString('en-SG', { day: 'numeric', month: 'short', year: 'numeric' })} />
-                            )}
-                        </SummarySection>
-
-                        {/* ── Current Commission ── */}
-                        {commissionPreview && (
-                            <div style={{
-                                marginTop: 4, marginBottom: 20,
-                                borderRadius: 12,
-                                background: 'linear-gradient(135deg, #059669 0%, #065f46 100%)',
-                                padding: '20px 24px',
-                            }}>
-                                <p style={{ fontSize: 10, fontWeight: 700, color: '#a7f3d0', textTransform: 'uppercase', letterSpacing: '0.09em', marginBottom: 14 }}>
-                                    Indicative Commission Payable
-                                </p>
-                                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px 32px', alignItems: 'flex-end', marginBottom: 14 }}>
-                                    <div>
-                                        <p style={{ fontSize: 10, color: '#6ee7b7', marginBottom: 3 }}>Your Share (90%)</p>
-                                        <p style={{ fontSize: 28, fontWeight: 800, color: 'white', letterSpacing: '-0.03em', lineHeight: 1 }}>
-                                            {formatCurrency(commissionPreview.agent)}
-                                        </p>
-                                    </div>
-                                    <div>
-                                        <p style={{ fontSize: 10, color: '#6ee7b7', marginBottom: 3 }}>Gross (0.15% × loan)</p>
-                                        <p style={{ fontSize: 18, fontWeight: 700, color: 'rgba(255,255,255,0.85)', lineHeight: 1 }}>
-                                            {formatCurrency(commissionPreview.gross)}
-                                        </p>
-                                    </div>
-                                    <div>
-                                        <p style={{ fontSize: 10, color: '#6ee7b7', marginBottom: 3 }}>TLC (10%)</p>
-                                        <p style={{ fontSize: 15, fontWeight: 600, color: 'rgba(255,255,255,0.6)', lineHeight: 1 }}>
-                                            {formatCurrency(commissionPreview.tlc)}
-                                        </p>
-                                    </div>
-                                </div>
-                                <p style={{ fontSize: 12, color: '#a7f3d0', fontStyle: 'italic' }}>
+                        {commission && (
+                            <div className="mb-5">
+                                <CommissionPanel title="Indicative Commission Payable" agent={commission.agent} gross={commission.gross} tlc={commission.tlc} grossLabel="Gross (0.15% × loan)">
                                     If the bank will be paying a different % of revenue, highlight to us in the notes below.
-                                </p>
+                                </CommissionPanel>
                             </div>
                         )}
 
-                        {/* ── Future Potential Commission ── */}
-                        {futureProjection && (
-                            <div style={{
-                                marginBottom: 20, borderRadius: 12,
-                                border: '1.5px solid #e0f2fe',
-                                background: '#f0f9ff',
-                                padding: '20px 24px',
-                            }}>
-                                <p style={{ fontSize: 10, fontWeight: 700, color: '#0284c7', textTransform: 'uppercase', letterSpacing: '0.09em', marginBottom: 14 }}>
-                                    Future Potential Commission (Refinancing)
+                        {future && (
+                            <div className="mb-6 rounded-xl border border-sky-200 bg-sky-50 p-5">
+                                <h3 className="text-[11px] font-bold uppercase tracking-wider text-sky-700 mb-3">Future Potential Commission (Refinancing)</h3>
+                                <p className="text-xs text-sky-800 mb-3.5 leading-relaxed">
+                                    {hasFloating
+                                        ? <>As this package includes a floating rate, we use <strong>2.5% p.a.</strong> as a rough example to derive the estimated outstanding loan after lock-in.</>
+                                        : <>Based on your {form.lock_in_period}-year fixed package at an average of {avgFixedRate.toFixed(2)}% p.a.</>}
                                 </p>
-                                {hasFloating && (
-                                    <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8, marginBottom: 14, padding: '10px 12px', background: '#fff7ed', borderRadius: 8, border: '1px solid #fed7aa' }}>
-                                        <span style={{ fontSize: 14 }}>⚠️</span>
-                                        <p style={{ fontSize: 12, color: '#9a3412', lineHeight: 1.5 }}>
-                                            As this package includes a floating rate, we use <strong>2.5% p.a.</strong> as a rough example to derive the estimated outstanding loan after lock-in.
-                                        </p>
-                                    </div>
-                                )}
-                                {!hasFloating && (
-                                    <p style={{ fontSize: 12, color: '#0369a1', marginBottom: 14 }}>
-                                        Based on your {form.lock_in_period}-year fixed package at an average of {avgFixedRate.toFixed(2)}% p.a.
-                                    </p>
-                                )}
-                                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px 32px', alignItems: 'flex-end', marginBottom: 12 }}>
+                                <div className="flex flex-wrap items-end gap-x-8 gap-y-3">
                                     <div>
-                                        <p style={{ fontSize: 11, color: '#0369a1', marginBottom: 3 }}>Est. Remaining Balance</p>
-                                        <p style={{ fontSize: 22, fontWeight: 800, color: '#0c4a6e', letterSpacing: '-0.02em', lineHeight: 1 }}>
-                                            {formatCurrency(futureProjection.projectedRemainingBalance)}
-                                        </p>
+                                        <p className="text-xs text-sky-700 mb-1">Est. Remaining Balance</p>
+                                        <p className="text-[22px] font-extrabold tracking-tight leading-none text-sky-950">{money(future.projectedRemainingBalance)}</p>
                                     </div>
                                     <div>
-                                        <p style={{ fontSize: 11, color: '#0369a1', marginBottom: 3 }}>Gross Commission (0.15%)</p>
-                                        <p style={{ fontSize: 17, fontWeight: 700, color: '#0c4a6e', lineHeight: 1 }}>
-                                            {formatCurrency(futureProjection.projectedGrossCommission)}
-                                        </p>
+                                        <p className="text-xs text-sky-700 mb-1">Gross Commission (0.15%)</p>
+                                        <p className="text-lg font-bold leading-none text-sky-950">{money(future.projectedGrossCommission)}</p>
                                     </div>
+                                    {form.followup_preference && (
+                                        <div>
+                                            <p className="text-xs text-sky-700 mb-1">Your Share ({form.followup_preference === 'self' ? '90%' : '30%'})</p>
+                                            <p className="text-lg font-extrabold leading-none text-emerald-700">{money(Math.round(future.projectedGrossCommission * (form.followup_preference === 'self' ? 90 : 30)) / 100)}</p>
+                                        </div>
+                                    )}
                                 </div>
-                                {form.followup_preference && (
-                                    <div style={{ borderTop: '1px solid #bae6fd', paddingTop: 12, marginTop: 4 }}>
-                                        <p style={{ fontSize: 11, color: '#0369a1', marginBottom: 4 }}>Your Share ({form.followup_preference === 'self' ? '90%' : '30%'})</p>
-                                        <p style={{ fontSize: 20, fontWeight: 800, color: '#059669', letterSpacing: '-0.02em' }}>
-                                            {formatCurrency(futureProjection.projectedGrossCommission * (form.followup_preference === 'self' ? 0.9 : 0.3))}
-                                        </p>
-                                    </div>
-                                )}
                             </div>
                         )}
 
-                        {/* ── Follow-up Preference ── */}
-                        <div style={{ marginBottom: 24 }}>
-                            <p style={{ fontSize: 13, fontWeight: 700, color: '#0f172a', marginBottom: 4 }}>Follow-up Preference</p>
-                            <p style={{ fontSize: 12, color: '#64748b', marginBottom: 14 }}>
-                                How would you like to handle client follow-up at the end of the lock-in period?
-                            </p>
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                                {[
-                                    {
-                                        value: 'self',
-                                        title: 'I will follow up with this client myself',
-                                        subtitle: 'TLC will send me a reminder at the end of the lock-in period.',
-                                        split: '90% to you / 10% to TLC',
-                                        splitColor: '#059669',
-                                    },
-                                    {
-                                        value: 'tlc',
-                                        title: 'I will inform the client that TLC will be following up',
-                                        subtitle: 'TLC will contact the client directly at the end of the lock-in period.',
-                                        split: '30% to you / 70% to TLC',
-                                        splitColor: '#0284c7',
-                                    },
-                                ].map(opt => {
-                                    const selected = form.followup_preference === opt.value
+                        <div className="mb-6" role="group" aria-label="Follow-up Preference">
+                            <p className="text-sm font-bold text-slate-900">Follow-up Preference<span className="text-red-500 ml-0.5" aria-hidden>*</span></p>
+                            <p className="text-xs text-slate-500 mt-1 mb-3">How would you like to handle client follow-up at the end of the lock-in period?</p>
+                            <div className="flex flex-col gap-2.5">
+                                {FOLLOW_UP_OPTIONS.map(o => {
+                                    const on = form.followup_preference === o.value
                                     return (
-                                        <button
-                                            key={opt.value}
-                                            type="button"
-                                            onClick={() => set('followup_preference', opt.value as 'self' | 'tlc')}
-                                            style={{
-                                                textAlign: 'left', padding: '16px 18px', borderRadius: 10, cursor: 'pointer',
-                                                border: `2px solid ${selected ? '#059669' : '#e2e8f0'}`,
-                                                background: selected ? '#f0fdf4' : 'white',
-                                                transition: 'all 0.15s', display: 'block', width: '100%',
-                                            }}
-                                        >
-                                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
-                                                <div style={{ flex: 1 }}>
-                                                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
-                                                        <div style={{
-                                                            width: 16, height: 16, borderRadius: '50%', flexShrink: 0,
-                                                            border: `2px solid ${selected ? '#059669' : '#d1d5db'}`,
-                                                            background: selected ? '#059669' : 'white',
-                                                            display: 'flex', alignItems: 'center', justifyContent: 'center',
-                                                        }}>
-                                                            {selected && <div style={{ width: 6, height: 6, borderRadius: '50%', background: 'white' }} />}
-                                                        </div>
-                                                        <p style={{ fontSize: 13, fontWeight: 700, color: '#0f172a' }}>{opt.title}</p>
-                                                    </div>
-                                                    <p style={{ fontSize: 12, color: '#64748b', paddingLeft: 24 }}>{opt.subtitle}</p>
-                                                </div>
-                                                <span style={{
-                                                    fontSize: 11, fontWeight: 700, color: opt.splitColor,
-                                                    background: selected ? (opt.value === 'self' ? '#dcfce7' : '#e0f2fe') : '#f8fafc',
-                                                    border: `1px solid ${selected ? opt.splitColor + '40' : '#e2e8f0'}`,
-                                                    padding: '3px 10px', borderRadius: 20, whiteSpace: 'nowrap', flexShrink: 0,
-                                                }}>
-                                                    {opt.split}
+                                        <button key={o.value} type="button" aria-pressed={on} onClick={() => { set('followup_preference', o.value); setSubmitError(null) }}
+                                            className={`w-full text-left p-4 rounded-xl border-2 flex items-start gap-3 transition-colors ${on ? 'border-[#059669] bg-emerald-50' : 'border-slate-200 bg-white hover:border-slate-300'}`}>
+                                            <span className={`mt-0.5 w-4.5 h-4.5 rounded-full border-2 shrink-0 flex items-center justify-center ${on ? 'border-[#059669] bg-[#059669]' : 'border-slate-300'}`}>{on && <span className="w-1.5 h-1.5 rounded-full bg-white" />}</span>
+                                            <span className="flex-1 flex flex-col sm:flex-row sm:items-start gap-2 sm:gap-3">
+                                                <span className="flex-1">
+                                                    <span className="block text-sm font-bold text-slate-900">{o.title}</span>
+                                                    <span className="block text-xs text-slate-500 mt-0.5">{o.subtitle}</span>
                                                 </span>
-                                            </div>
+                                                <span className={`self-start shrink-0 text-[11px] font-bold px-2.5 py-1 rounded-full ${o.value === 'self' ? 'text-emerald-700 bg-emerald-100' : 'text-sky-700 bg-sky-100'}`}>{o.split}</span>
+                                            </span>
                                         </button>
                                     )
                                 })}
                             </div>
                         </div>
 
-                        {/* ── Document upload ── */}
-                        <div style={{ marginBottom: 24 }}>
-                            <p style={{ fontSize: 13, fontWeight: 600, color: '#374151', marginBottom: 4 }}>
-                                Document <span style={{ fontSize: 11, color: '#dc2626', fontWeight: 500 }}>*</span>
-                            </p>
-                            <p style={{ fontSize: 12, color: '#94a3b8', marginBottom: 12 }}>Attach a Letter of Offer or supporting document.</p>
-                            <DocumentUploader onFileSelect={setSelectedFile} selectedFile={selectedFile} />
+                        <div className="mb-6">
+                            <p className="text-sm font-bold text-slate-900">Document<span className="text-red-500 ml-0.5" aria-hidden>*</span></p>
+                            <p className="text-xs text-slate-500 mt-1 mb-3">Attach a Letter of Offer or supporting document.</p>
+                            <DocumentUploader selectedFile={file} onFileSelect={f => { pickFile(f, false); setSubmitError(null) }} />
                         </div>
 
-                        {/* ── Notes ── */}
-                        <div style={{ marginBottom: 8 }}>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 7, marginBottom: 8 }}>
-                                <StickyNote size={14} color="#94a3b8" />
-                                <p style={{ fontSize: 13, fontWeight: 600, color: '#374151' }}>
-                                    Notes <span style={{ fontSize: 11, color: '#94a3b8', fontWeight: 400 }}>(optional)</span>
-                                </p>
-                            </div>
-                            <textarea
-                                value={form.notes}
-                                onChange={e => set('notes', e.target.value)}
-                                maxLength={500}
-                                rows={3}
-                                placeholder="Any additional notes for the TLC team…"
-                                style={{
-                                    width: '100%', padding: '12px 14px', fontSize: 14,
-                                    borderRadius: 10, border: '1px solid #d1d5db',
-                                    background: 'white', outline: 'none', resize: 'none',
-                                    color: '#0f172a', fontFamily: 'inherit',
-                                }}
-                                onFocus={e => { e.target.style.borderColor = '#059669'; e.target.style.boxShadow = '0 0 0 3px rgba(5,150,105,0.12)' }}
-                                onBlur={e => { e.target.style.borderColor = '#d1d5db'; e.target.style.boxShadow = 'none' }}
-                            />
-                            <p style={{ fontSize: 11, color: '#94a3b8', marginTop: 5, textAlign: 'right' }}>{form.notes.length}/500</p>
-                        </div>
+                        <p className="text-sm font-bold text-slate-900 mb-2">Notes <span className="font-normal text-xs text-slate-500">(optional)</span></p>
+                        <NotesInput value={form.notes} onChange={v => set('notes', v)} placeholder="Any additional notes for the TLC team…" />
 
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 24 }}>
-                            <button type="button" onClick={handleBack} className="btn-ghost" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                                <ChevronLeft size={15} /> Back
-                            </button>
-                            <button
-                                type="submit"
-                                disabled={submitting || !form.followup_preference}
-                                className="btn-emerald btn-lg"
-                                style={{ display: 'flex', alignItems: 'center', gap: 8, opacity: (submitting || !form.followup_preference) ? 0.5 : 1 }}
-                            >
-                                {submitting ? <Spinner size="sm" color="white" label="Submitting…" /> : <><Check size={16} /> Submit Case</>}
+                        {submitError && <div role="alert" className="mt-5 -mb-4"><InlineAlert type="error" message={submitError} onDismiss={() => setSubmitError(null)} /></div>}
+                        <div className="flex items-center justify-between gap-3 mt-6">
+                            <button type="button" onClick={() => goTo(2)} disabled={submitting} className="btn-ghost"><ChevronLeft size={15} /> Back</button>
+                            <button type="submit" disabled={submitting} className="btn-emerald btn-lg disabled:opacity-60">
+                                {submitting ? <><Loader2 size={16} className="animate-spin" /> Submitting…</> : <><Check size={16} /> Submit Case</>}
                             </button>
                         </div>
-                        <p style={{ fontSize: 12, color: '#94a3b8', textAlign: 'center', marginTop: 14 }}>
-                            Our team will review your case within 1–2 business days.
-                        </p>
-                    </div>
+                        <p className="text-xs text-slate-500 text-center mt-4">Our team will review your case within 1–2 business days.</p>
+                    </StepCard>
                 )}
             </form>
-        </div>
-    )
-}
-
-function SummarySection({ title, children }: { title: string; children: React.ReactNode }) {
-    return (
-        <div style={{ marginBottom: 20 }}>
-            <p style={{ fontSize: 10, fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 10 }}>
-                {title}
-            </p>
-            <div style={{ background: '#f8fafc', borderRadius: 10, padding: '12px 16px', display: 'flex', flexDirection: 'column', gap: 7 }}>
-                {children}
-            </div>
-        </div>
-    )
-}
-
-function SummaryRow({ label, value, highlight = false }: { label: string; value: string; highlight?: boolean }) {
-    return (
-        <div style={{ display: 'flex', gap: 8, alignItems: 'baseline' }}>
-            <span style={{ fontSize: 12, color: '#64748b', minWidth: 130 }}>{label}</span>
-            <span style={{ fontSize: 12, fontWeight: highlight ? 700 : 600, color: highlight ? '#059669' : '#0f172a' }}>{value}</span>
         </div>
     )
 }

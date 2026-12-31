@@ -1,35 +1,19 @@
 'use client'
 
-import { Suspense, useEffect, useState } from 'react'
-import { useParams, useSearchParams, useRouter } from 'next/navigation'
+import { Suspense, useCallback, useEffect, useState, type ElementType, type ReactNode } from 'react'
+import Link from 'next/link'
+import { useParams, usePathname, useSearchParams } from 'next/navigation'
 import {
-    ArrowLeft, AlertCircle, Check, User, Phone, Mail,
-    Building2, Percent, Calendar,
-    FileText, DollarSign, TrendingUp, Activity, Pencil, Plus,
-    Home, Tag, UserCheck, RefreshCw,
+    Activity, Building2, Calendar, DollarSign, FileText, FolderOpen, Home, Mail, Package, Pencil, Percent, Phone,
+    Plus, RefreshCw, SearchX, StickyNote, Tag, TrendingUp, User, UserCheck,
 } from 'lucide-react'
-import Spinner from '@/components/shared/Spinner'
+import InlineAlert from '@/components/shared/InlineAlert'
+import LoadFailed from '@/components/shared/LoadFailed'
+import Skeleton from '@/components/shared/Skeleton'
+import { BackLink, CommissionPanel, SectionCard } from '@/components/property/formFields'
 import { formatDate } from '@/lib/utils/formatDate'
-import { formatCurrency } from '@/lib/utils/formatCurrency'
-import type {
-    PropertyCase, PropertyCaseDocument,
-    PropertyCaseActivityLog, PropertyCaseStatus, PropertyCaseType,
-} from '@/lib/types/property'
-
-const STATUS_CONFIG: Record<PropertyCaseStatus, { label: string; color: string; bg: string }> = {
-    draft: { label: 'Draft', color: '#64748b', bg: '#f1f5f9' },
-    submitted: { label: 'Submitted', color: '#3b82f6', bg: '#eff6ff' },
-    paid: { label: 'Paid', color: '#16a34a', bg: '#f0fdf4' },
-    rejected: { label: 'Rejected', color: '#dc2626', bg: '#fef2f2' },
-    opportunity_due: { label: 'Opportunity Due', color: '#ea580c', bg: '#fff7ed' },
-}
-
-const CASE_TYPE_LABELS: Record<PropertyCaseType, string> = {
-    new_purchase: 'New Purchase',
-    refinance: 'Refinance',
-    decoupling: 'Decoupling',
-    equity: 'Equity',
-}
+import { CASE_TYPE_LABELS, COMMISSION_STATUS_CONFIG, STATUS_CONFIG, money } from '@/lib/property/caseDisplay'
+import type { PropertyCase, PropertyCaseActivityLog, PropertyCaseDocument } from '@/lib/types/property'
 
 interface CaseDetail extends Omit<PropertyCase, 'banks'> {
     banks?: { id: string; name: string } | null
@@ -38,517 +22,282 @@ interface CaseDetail extends Omit<PropertyCase, 'banks'> {
     has_calendar_sync: boolean
 }
 
-function formatAction(action: string) {
-    return action.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase())
-}
+/** 'missing' = there is nothing to show; 'failed' = it may well be there, ask again. */
+type Problem = { kind: 'missing' | 'failed'; message: string }
 
-function InfoRow({ label, value, icon: Icon }: { label: string; value?: string | null; icon: React.ElementType }) {
+const formatAction = (action: string) => action.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase())
+const years = (n: number) => `${n} ${n === 1 ? 'year' : 'years'}`
+
+function Info({ label, value, icon: Icon }: { label: string; value?: string | null; icon: ElementType }) {
     return (
-        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
-            <div style={{
-                width: 36, height: 36, borderRadius: 10,
-                background: '#f8fafc',
-                display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
-            }}>
-                <Icon size={15} color="#64748b" />
-            </div>
-            <div style={{ minWidth: 0 }}>
-                <p style={{ fontSize: 11, color: '#94a3b8', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 2 }}>{label}</p>
-                <p style={{ fontSize: 14, color: '#0f172a', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{value || '—'}</p>
+        <div className="flex items-start gap-3 min-w-0">
+            <span className="w-9 h-9 rounded-lg bg-slate-50 flex items-center justify-center shrink-0"><Icon size={15} className="text-slate-500" /></span>
+            <div className="min-w-0">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">{label}</p>
+                <p className="text-sm font-semibold text-slate-900 wrap-anywhere">{value || '—'}</p>
             </div>
         </div>
     )
 }
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
-    return (
-        <div className="card" style={{ padding: 24 }}>
-            <h3 className="section-label" style={{ marginBottom: 20 }}>{title}</h3>
-            {children}
-        </div>
-    )
-}
-
-function CommissionStatusDot({ status }: { status: string }) {
-    const colors: Record<string, string> = {
-        pending: '#f59e0b', confirmed: '#3b82f6', paid: '#059669',
-    }
-    const color = colors[status] ?? '#94a3b8'
-    return (
-        <span style={{
-            display: 'inline-block', width: 7, height: 7,
-            borderRadius: '50%', background: color, flexShrink: 0,
-        }} />
-    )
-}
+const InfoGrid = ({ children }: { children: ReactNode }) => <div className="grid sm:grid-cols-2 gap-5">{children}</div>
+const SubHeading = ({ children }: { children: ReactNode }) => <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-3 flex items-center gap-1.5">{children}</p>
 
 function CaseDetailContent() {
-    const params = useParams()
+    const caseId = useParams().id as string
+    const pathname = usePathname()
     const searchParams = useSearchParams()
-    const router = useRouter()
-    const caseId = params.id as string
-    const showSuccess = searchParams.get('submitted') === 'true'
-    const showUpdated = searchParams.get('updated') === 'true'
 
-    const [caseData, setCaseData] = useState<CaseDetail | null>(null)
-    const [loading, setLoading] = useState(true)
-    const [error, setError] = useState<string | null>(null)
+    const [data, setData] = useState<CaseDetail | null>(null)
+    const [problem, setProblem] = useState<Problem | null>(null)
+    const [attempt, setAttempt] = useState(0)
     const [syncing, setSyncing] = useState(false)
-    const [syncMessage, setSyncMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null)
+    const [syncMessage, setSyncMessage] = useState<{ ok: boolean; text: string } | null>(null)
 
     useEffect(() => {
+        let active = true
         fetch(`/api/property/cases/${caseId}`)
-            .then(r => {
-                if (!r.ok) throw new Error(r.status === 403 ? 'You do not have access to this case.' : 'Case not found.')
-                return r.json()
+            .then(async r => {
+                if (!active) return
+                if (r.status === 403) return setProblem({ kind: 'missing', message: 'You don’t have access to this case.' })
+                if (r.status === 404) return setProblem({ kind: 'missing', message: 'This case can’t be found.' })
+                if (!r.ok) throw new Error()
+                const json = await r.json()
+                if (active) setData(json.data)
             })
-            .then(json => setCaseData(json.data))
-            .catch(e => setError(e.message))
-            .finally(() => setLoading(false))
-    }, [caseId])
+            .catch(() => { if (active) setProblem({ kind: 'failed', message: 'Couldn’t load this case.' }) })
+        return () => { active = false }
+    }, [caseId, attempt])
 
-    if (loading) {
-        return (
-            <div className="card" style={{ padding: 56, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                <Spinner size="md" color="#059669" label="Loading case…" />
-            </div>
-        )
-    }
+    // Takes "submitted" out of the address, so a refresh doesn't say it again.
+    const clearNotice = useCallback(() => window.history.replaceState(null, '', pathname), [pathname])
 
-    if (error) {
-        return (
-            <div className="card" style={{ padding: 48, display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', gap: 12 }}>
-                <AlertCircle size={28} color="#f87171" />
-                <p style={{ color: '#475569', fontSize: 14 }}>{error}</p>
-                <button onClick={() => router.push('/property/cases')} className="btn-outline btn-sm">
-                    Back to Cases
-                </button>
-            </div>
-        )
-    }
-
-    async function handleSyncCalendar() {
+    async function syncCalendar() {
         setSyncing(true)
         setSyncMessage(null)
         try {
             const res = await fetch(`/api/property/cases/${caseId}/sync-calendar`, { method: 'POST' })
-            const json = await res.json()
-            if (res.ok) {
-                setSyncMessage({ type: 'success', text: 'Synced to Google Calendar.' })
-                setCaseData(prev => prev ? { ...prev, has_calendar_sync: true } : prev)
-            } else {
-                setSyncMessage({ type: 'error', text: json.error ?? 'Sync failed.' })
-            }
-        } catch {
-            setSyncMessage({ type: 'error', text: 'Sync failed. Please try again.' })
+            const json = await res.json().catch(() => null)
+            if (!res.ok) throw new Error(json?.error)
+            setSyncMessage({ ok: true, text: 'Synced to Google Calendar.' })
+            setData(prev => prev && { ...prev, has_calendar_sync: true })
+        } catch (e) {
+            setSyncMessage({ ok: false, text: (e instanceof Error && e.message) || 'Sync failed. Please try again.' })
         } finally {
             setSyncing(false)
         }
     }
 
-    if (!caseData) return null
+    if (problem) {
+        return (
+            <div className="max-w-3xl mx-auto flex flex-col gap-4">
+                <div><BackLink href="/property/cases">Cases</BackLink></div>
+                {problem.kind === 'failed'
+                    ? <LoadFailed message={problem.message} onRetry={() => { setProblem(null); setAttempt(n => n + 1) }} />
+                    : (
+                        <div className="card p-10 flex flex-col items-center text-center gap-3">
+                            <SearchX size={28} className="text-slate-400" />
+                            <h1 className="text-base font-semibold text-slate-800">{problem.message}</h1>
+                            <Link href="/property/cases" className="btn-outline">Back to Cases</Link>
+                        </div>
+                    )}
+            </div>
+        )
+    }
+    if (!data) return <CaseSkeleton />
 
-    const statusCfg = STATUS_CONFIG[caseData.status]
-    const hasCommission = caseData.gross_commission_amount != null
-    const hasProjection = caseData.projected_gross_commission != null
+    const c = data
+    const status = STATUS_CONFIG[c.status]
+    const commission = COMMISSION_STATUS_CONFIG[c.commission_status ?? 'pending']
+    const editable = c.status === 'draft' || c.status === 'submitted'
+    const documentMissing = searchParams.get('document') === 'missing' && c.documents.length === 0
+    const hasPackage = !!(c.case_category || c.banker_name || c.property_type || c.package_type || c.year_rates?.length)
 
     return (
-        <div style={{ maxWidth: 760, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 20 }}>
-            {/* Breadcrumb */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <button
-                    onClick={() => router.push('/property/cases')}
-                    style={{
-                        display: 'flex', alignItems: 'center', gap: 5, background: 'none',
-                        border: 'none', cursor: 'pointer', color: '#94a3b8', fontSize: 13, fontWeight: 500, padding: 0,
-                    }}
-                    onMouseEnter={e => (e.currentTarget.style.color = '#475569')}
-                    onMouseLeave={e => (e.currentTarget.style.color = '#94a3b8')}
-                >
-                    <ArrowLeft size={14} /> Cases
-                </button>
-                <span style={{ color: '#cbd5e1', fontSize: 13 }}>/</span>
-                <span style={{ fontSize: 13, color: '#475569', fontWeight: 500 }}>{caseData.client_name}</span>
+        <div className="max-w-3xl mx-auto flex flex-col gap-5">
+            <div>
+                <BackLink href="/property/cases">Cases</BackLink>
+                <div className="flex items-start justify-between flex-wrap gap-3 mt-1">
+                    <div className="min-w-0">
+                        <div className="flex items-center flex-wrap gap-x-3 gap-y-1.5">
+                            <h1 className="ios-page-title wrap-anywhere">{c.client_name}</h1>
+                            <span className="status-badge" style={{ color: status.color, background: status.bg }}>{status.label}</span>
+                        </div>
+                        <p className="page-subtitle">{CASE_TYPE_LABELS[c.case_type]} · Submitted {formatDate(c.created_at)}</p>
+                    </div>
+                    {editable && <Link href={`/property/cases/${caseId}/edit`} className="btn-outline shrink-0"><Pencil size={14} /> Edit</Link>}
+                </div>
             </div>
 
-            {/* Header */}
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 12 }}>
-                <div>
-                    <h1 style={{ fontSize: 26, fontWeight: 800, color: '#052d4a', letterSpacing: '-0.02em', lineHeight: 1.1 }}>
-                        {caseData.client_name}
-                    </h1>
-                    <p style={{ fontSize: 13, color: '#64748b', marginTop: 5 }}>
-                        {CASE_TYPE_LABELS[caseData.case_type]} · Submitted {formatDate(caseData.created_at)}
-                    </p>
+            {(searchParams.get('submitted') === 'true' || searchParams.get('updated') === 'true') && (
+                <div className="-mb-4"><InlineAlert type="success" onDismiss={documentMissing ? undefined : clearNotice}
+                    message={searchParams.get('updated') === 'true' ? 'Case updated.' : 'Case submitted. Our team will review it shortly.'} /></div>
+            )}
+            {documentMissing && (
+                <div className="-mb-4"><InlineAlert type="warning" message="Your document didn’t attach. The case itself is saved. Please send the document to the TLC team." /></div>
+            )}
+
+            {c.status === 'opportunity_due' && (
+                <div className="card p-5 sm:p-6 text-white flex items-start gap-4" style={{ background: 'linear-gradient(135deg, #c2410c 0%, #9a3412 100%)' }}>
+                    <span className="w-11 h-11 rounded-xl bg-white/20 flex items-center justify-center shrink-0"><TrendingUp size={22} /></span>
+                    <div className="flex-1 min-w-0">
+                        <h2 className="text-base font-bold">Refinance Opportunity</h2>
+                        <p className="text-sm text-orange-100 mt-1">{c.client_name}’s lock-in period is expiring in 90 days. Reach out to start the refinancing conversation.</p>
+                        {c.projected_agent_income != null && (
+                            <div className="mt-4">
+                                <p className="text-xs text-orange-100 mb-1">Your projected commission</p>
+                                <p className="text-[28px] font-extrabold tracking-tight leading-none">{money(c.projected_agent_income)}</p>
+                            </div>
+                        )}
+                        <Link href="/property/cases/new" className="pressable mt-4 inline-flex items-center gap-2 min-h-11 px-4 rounded-lg bg-white text-sm font-bold text-[#c2410c]"><Plus size={15} /> Submit Refinancing Case</Link>
+                    </div>
                 </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                    <span
-                        style={{
-                            fontSize: 13, fontWeight: 700, padding: '7px 16px',
-                            borderRadius: 9999, color: statusCfg.color, background: statusCfg.bg,
-                        }}
-                    >
-                        {statusCfg.label}
+            )}
+
+            {c.gross_commission_amount != null && (
+                <CommissionPanel title="Commission" agent={c.agent_commission_amount ?? 0} gross={c.gross_commission_amount} tlc={c.tlc_commission_amount ?? 0}>
+                    <span className="inline-flex items-center gap-2">
+                        <span className="w-2 h-2 rounded-full" style={{ background: commission.dot }} />Commission status: <strong className="text-white">{commission.label}</strong>
                     </span>
-                    {(caseData.status === 'draft' || caseData.status === 'submitted') && (
-                        <button
-                            onClick={() => router.push(`/property/cases/${caseId}/edit`)}
-                            style={{
-                                display: 'flex', alignItems: 'center', gap: 6,
-                                padding: '7px 14px', borderRadius: 9, fontSize: 13, fontWeight: 600,
-                                border: '1px solid #e2e8f0', color: '#475569', background: 'white',
-                                cursor: 'pointer', transition: 'all 0.15s',
-                            }}
-                            onMouseEnter={e => {
-                                e.currentTarget.style.borderColor = '#34d399'
-                                e.currentTarget.style.color = '#059669'
-                                e.currentTarget.style.background = '#f0fdf4'
-                            }}
-                            onMouseLeave={e => {
-                                e.currentTarget.style.borderColor = '#e2e8f0'
-                                e.currentTarget.style.color = '#475569'
-                                e.currentTarget.style.background = 'white'
-                            }}
-                        >
-                            <Pencil size={13} /> Edit
-                        </button>
-                    )}
-                </div>
-            </div>
-
-            {/* Opportunity Due card */}
-            {caseData.status === 'opportunity_due' && (
-                <div
-                    className="card"
-                    style={{ padding: 24, background: 'linear-gradient(135deg, #ea580c 0%, #c2410c 100%)' }}
-                >
-                    <div style={{ display: 'flex', alignItems: 'flex-start', gap: 16 }}>
-                        <div style={{
-                            width: 44, height: 44, borderRadius: 12,
-                            background: 'rgba(255,255,255,0.2)',
-                            display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
-                        }}>
-                            <TrendingUp size={22} color="white" />
-                        </div>
-                        <div style={{ flex: 1 }}>
-                            <h3 style={{ fontSize: 16, fontWeight: 700, color: 'white' }}>Refinance Opportunity</h3>
-                            <p style={{ fontSize: 13, color: '#fed7aa', marginTop: 5, lineHeight: 1.6 }}>
-                                {caseData.client_name}&apos;s lock-in period is expiring in 90 days. Reach out to start the refinancing conversation.
-                            </p>
-                            {caseData.projected_agent_income != null && (
-                                <div style={{ marginTop: 16 }}>
-                                    <p style={{ fontSize: 10, color: '#fed7aa', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 4 }}>Your projected commission</p>
-                                    <p style={{ fontSize: 32, fontWeight: 800, color: 'white', letterSpacing: '-0.03em', lineHeight: 1 }}>
-                                        {formatCurrency(caseData.projected_agent_income)}
-                                    </p>
-                                </div>
-                            )}
-                            <button
-                                onClick={() => router.push('/property/cases/new')}
-                                className="pressable"
-                                style={{
-                                    marginTop: 16, display: 'inline-flex', alignItems: 'center', gap: 8,
-                                    padding: '10px 18px', borderRadius: 9, background: 'white',
-                                    color: '#c2410c', fontSize: 13, fontWeight: 700, border: 'none', cursor: 'pointer',
-                                }}
-                            >
-                                <Plus size={14} /> Submit Refinancing Case
-                            </button>
-                        </div>
-                    </div>
-                </div>
+                </CommissionPanel>
             )}
 
-            {/* Success / updated alerts */}
-            {showSuccess && (
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '12px 16px', borderRadius: 10, background: '#f0fdf4', border: '1px solid #bbf7d0', color: '#166534', fontSize: 14, fontWeight: 500 }}>
-                    <Check size={16} style={{ flexShrink: 0 }} />
-                    Case submitted successfully! Our team will review it shortly.
-                </div>
-            )}
-            {showUpdated && (
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '12px 16px', borderRadius: 10, background: '#f0fdf4', border: '1px solid #bbf7d0', color: '#166534', fontSize: 14, fontWeight: 500 }}>
-                    <Check size={16} style={{ flexShrink: 0 }} />
-                    Case updated successfully.
-                </div>
-            )}
+            <SectionCard title="Client Information" icon={User}>
+                <InfoGrid>
+                    <Info icon={User} label="Full Name" value={c.client_name} />
+                    <Info icon={Phone} label="Mobile" value={c.client_mobile} />
+                    {c.client_email && <Info icon={Mail} label="Email" value={c.client_email} />}
+                    {c.property_address && <Info icon={Home} label="Property Address" value={c.property_address} />}
+                </InfoGrid>
+            </SectionCard>
 
-            {/* Commission card */}
-            {hasCommission && (
-                <div
-                    className="card"
-                    style={{ padding: 24, background: 'linear-gradient(135deg, #059669 0%, #065f46 100%)' }}
-                >
-                    <h3 style={{ fontSize: 11, fontWeight: 700, color: '#a7f3d0', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 20, display: 'flex', alignItems: 'center', gap: 6 }}>
-                        <DollarSign size={13} /> Commission
-                    </h3>
-                    {/* Mobile: flex-col, Desktop: grid-cols-3 */}
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '16px 32px' }}>
-                        <div>
-                            <p style={{ fontSize: 11, color: '#6ee7b7', marginBottom: 5 }}>Your Share (90%)</p>
-                            <p style={{ fontSize: 28, fontWeight: 800, color: 'white', letterSpacing: '-0.03em', lineHeight: 1 }}>
-                                {formatCurrency(caseData.agent_commission_amount)}
-                            </p>
-                        </div>
-                        <div>
-                            <p style={{ fontSize: 11, color: '#6ee7b7', marginBottom: 5 }}>Gross</p>
-                            <p style={{ fontSize: 20, fontWeight: 700, color: 'rgba(255,255,255,0.9)', lineHeight: 1 }}>
-                                {formatCurrency(caseData.gross_commission_amount)}
-                            </p>
-                        </div>
-                        <div>
-                            <p style={{ fontSize: 11, color: '#6ee7b7', marginBottom: 5 }}>TLC Share (10%)</p>
-                            <p style={{ fontSize: 17, fontWeight: 700, color: 'rgba(255,255,255,0.65)', lineHeight: 1 }}>
-                                {formatCurrency(caseData.tlc_commission_amount)}
-                            </p>
-                        </div>
-                    </div>
-                    <div style={{ marginTop: 16, paddingTop: 16, borderTop: '1px solid rgba(255,255,255,0.15)', display: 'flex', alignItems: 'center', gap: 8 }}>
-                        <CommissionStatusDot status={caseData.commission_status ?? 'pending'} />
-                        <span style={{ fontSize: 12, color: '#a7f3d0' }}>Commission Status:</span>
-                        <span style={{ fontSize: 12, fontWeight: 700, color: 'white', textTransform: 'capitalize' }}>
-                            {caseData.commission_status ?? 'Pending'}
-                        </span>
-                    </div>
-                </div>
-            )}
+            <SectionCard title="Mortgage Details" icon={Building2}>
+                <InfoGrid>
+                    <Info icon={Building2} label="Bank" value={c.banks?.name} />
+                    <Info icon={Percent} label="Interest Rate" value={c.interest_rate != null ? `${c.interest_rate}%` : null} />
+                    <Info icon={Calendar} label="Balance Tenure" value={c.balance_tenure_months != null ? years(Math.round(c.balance_tenure_months / 12)) : null} />
+                    <Info icon={DollarSign} label="Outstanding Loan" value={c.outstanding_loan_amount ? money(c.outstanding_loan_amount) : null} />
+                    {c.subsidy_amount != null && <Info icon={DollarSign} label="Subsidy Amount" value={money(c.subsidy_amount)} />}
+                </InfoGrid>
+            </SectionCard>
 
-            {/* Client */}
-            <Section title="Client Information">
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 20 }}>
-                    <InfoRow icon={User} label="Full Name" value={caseData.client_name} />
-                    <InfoRow icon={Phone} label="Mobile" value={caseData.client_mobile} />
-                    {caseData.client_email && <InfoRow icon={Mail} label="Email" value={caseData.client_email} />}
-                </div>
-            </Section>
-
-            {/* Mortgage */}
-            <Section title="Mortgage Details">
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 20 }}>
-                    <InfoRow icon={Building2} label="Bank" value={caseData.banks?.name} />
-                    <InfoRow icon={Percent} label="Interest Rate" value={caseData.interest_rate != null ? `${caseData.interest_rate}%` : null} />
-                    <InfoRow icon={Calendar} label="Balance Tenure" value={caseData.balance_tenure_months != null ? `${Math.round(caseData.balance_tenure_months / 12)} years` : null} />
-                    <InfoRow icon={DollarSign} label="Outstanding Loan" value={caseData.outstanding_loan_amount ? formatCurrency(caseData.outstanding_loan_amount) : null} />
-                    {caseData.subsidy_amount != null && (
-                        <InfoRow icon={DollarSign} label="Subsidy Amount" value={formatCurrency(caseData.subsidy_amount)} />
-                    )}
-                </div>
-            </Section>
-
-            {/* Package Details */}
-            {(caseData.case_category || caseData.banker_name || caseData.property_type || caseData.package_type || caseData.year_rates?.length) && (
-                <Section title="Package Details">
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 20 }}>
-                        {caseData.case_category && (
-                            <InfoRow icon={Tag} label="Category" value={caseData.case_category === 'residential' ? 'Residential' : 'Commercial'} />
-                        )}
-                        {caseData.banker_name && (
-                            <InfoRow icon={UserCheck} label="Banker" value={caseData.banker_name} />
-                        )}
-                        {caseData.property_type && (
-                            <InfoRow icon={Home} label="Property Type" value={caseData.property_type} />
-                        )}
-                        {caseData.package_type && (
-                            <InfoRow icon={Percent} label="Package Type" value={caseData.package_type === 'fixed' ? `Fixed${caseData.fixed_years ? ` (${caseData.fixed_years}yr fixed)` : ''}` : 'Floating'} />
-                        )}
-                        {caseData.lock_in_period != null && (
-                            <InfoRow icon={Calendar} label="Lock-in Period" value={`${caseData.lock_in_period} ${caseData.lock_in_period === 1 ? 'year' : 'years'}`} />
-                        )}
-                        {caseData.free_conversion != null && (
-                            <InfoRow icon={RefreshCw} label="Free Conversion" value={`${caseData.free_conversion} ${caseData.free_conversion === 1 ? 'year' : 'years'}`} />
-                        )}
-                        {caseData.letter_of_offer_date && (
-                            <InfoRow icon={FileText} label="Letter of Offer Date" value={formatDate(caseData.letter_of_offer_date)} />
-                        )}
-                    </div>
-
-                    {/* Year-by-year interest rates */}
-                    {caseData.year_rates && caseData.year_rates.length > 0 && (
-                        <div style={{ marginTop: 20, paddingTop: 20, borderTop: '1px solid #f1f5f9' }}>
-                            <p style={{ fontSize: 11, fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 14 }}>
-                                Interest Rates by Year
-                            </p>
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                                {caseData.year_rates.map((rate, i) => {
-                                    const isFixed = i < (caseData.fixed_years ?? 0)
-                                    const rateType = isFixed ? 'Fixed' : (caseData.floating_rate_type ?? 'Floating')
+            {hasPackage && (
+                <SectionCard title="Package Details" icon={Package}>
+                    <InfoGrid>
+                        {c.case_category && <Info icon={Tag} label="Category" value={c.case_category === 'residential' ? 'Residential' : 'Commercial'} />}
+                        {c.banker_name && <Info icon={UserCheck} label="Banker" value={c.banker_name} />}
+                        {c.property_type && <Info icon={Home} label="Property Type" value={c.property_type} />}
+                        {c.package_type && <Info icon={Percent} label="Package Type" value={c.package_type === 'fixed' ? `Fixed${c.fixed_years ? ` (${c.fixed_years}yr fixed)` : ''}` : 'Floating'} />}
+                        {c.lock_in_period != null && <Info icon={Calendar} label="Lock-in Period" value={years(c.lock_in_period)} />}
+                        {c.free_conversion != null && <Info icon={RefreshCw} label="Free Conversion" value={years(c.free_conversion)} />}
+                        {c.letter_of_offer_date && <Info icon={FileText} label="Letter of Offer Date" value={formatDate(c.letter_of_offer_date)} />}
+                    </InfoGrid>
+                    {!!c.year_rates?.length && (
+                        <div className="mt-5 pt-5 border-t border-slate-100">
+                            <SubHeading>Interest Rates by Year</SubHeading>
+                            <ul className="flex flex-col gap-2">
+                                {c.year_rates.map((rate, i) => {
+                                    const fixed = i < (c.fixed_years ?? 0)
                                     return (
-                                        <div key={i} style={{
-                                            display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                                            padding: '10px 14px', borderRadius: 8,
-                                            background: isFixed ? '#f0fdf4' : '#f8fafc',
-                                            border: `1px solid ${isFixed ? '#bbf7d0' : '#e2e8f0'}`,
-                                        }}>
-                                            <span style={{ fontSize: 13, fontWeight: 600, color: '#475569' }}>Year {i + 1}</span>
-                                            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                                                <span style={{ fontSize: 14, fontWeight: 700, color: '#0f172a' }}>{rate}%</span>
-                                                <span style={{
-                                                    fontSize: 11, fontWeight: 600,
-                                                    color: isFixed ? '#059669' : '#3b82f6',
-                                                    background: isFixed ? '#dcfce7' : '#eff6ff',
-                                                    padding: '2px 8px', borderRadius: 9999,
-                                                }}>{rateType}</span>
-                                            </div>
-                                        </div>
+                                        <li key={i} className={`flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-lg border ${fixed ? 'bg-emerald-50 border-emerald-200' : 'bg-slate-50 border-slate-200'}`}>
+                                            <span className="text-sm font-semibold text-slate-600">Year {i + 1}</span>
+                                            <span className="flex items-center gap-2.5">
+                                                <span className="text-sm font-bold text-slate-900">{rate}%</span>
+                                                <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${fixed ? 'text-emerald-700 bg-emerald-100' : 'text-blue-700 bg-blue-50'}`}>{fixed ? 'Fixed' : c.floating_rate_type ?? 'Floating'}</span>
+                                            </span>
+                                        </li>
                                     )
                                 })}
-                            </div>
+                            </ul>
                         </div>
                     )}
-                </Section>
+                </SectionCard>
             )}
 
-            {/* Follow-up & projection */}
-            <Section title="Follow-up & Projection">
-                <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', flexWrap: 'wrap', gap: 16, marginBottom: hasProjection ? 0 : undefined }}>
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 20, flex: 1 }}>
-                        <InfoRow
-                            icon={Calendar}
-                            label="Follow-up Date"
-                            value={caseData.follow_up_date ? formatDate(caseData.follow_up_date) : null}
-                        />
-                        {caseData.followup_preference && (
-                            <InfoRow
-                                icon={UserCheck}
-                                label="Follow-up Handled By"
-                                value={caseData.followup_preference === 'self' ? 'Me (90% / 10% TLC)' : 'TLC (30% / 70% TLC)'}
-                            />
-                        )}
-                    </div>
-                    {caseData.follow_up_date && !caseData.followup_completed_at && !caseData.has_calendar_sync && (
-                        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6 }}>
-                            <button
-                                onClick={handleSyncCalendar}
-                                disabled={syncing}
-                                style={{
-                                    display: 'flex', alignItems: 'center', gap: 6,
-                                    padding: '7px 14px', borderRadius: 9, fontSize: 13, fontWeight: 600,
-                                    border: '1px solid #e2e8f0', color: '#475569', background: 'white',
-                                    cursor: syncing ? 'not-allowed' : 'pointer', opacity: syncing ? 0.6 : 1,
-                                    transition: 'all 0.15s',
-                                }}
-                                onMouseEnter={e => { if (!syncing) { e.currentTarget.style.borderColor = '#34d399'; e.currentTarget.style.color = '#059669'; e.currentTarget.style.background = '#f0fdf4' } }}
-                                onMouseLeave={e => { e.currentTarget.style.borderColor = '#e2e8f0'; e.currentTarget.style.color = '#475569'; e.currentTarget.style.background = 'white' }}
-                            >
-                                <RefreshCw size={13} style={{ animation: syncing ? 'spin 1s linear infinite' : 'none' }} />
-                                {syncing ? 'Syncing…' : 'Sync to Calendar'}
-                            </button>
-                            {syncMessage && (
-                                <span style={{ fontSize: 12, color: syncMessage.type === 'success' ? '#059669' : '#dc2626' }}>
-                                    {syncMessage.text}
-                                </span>
-                            )}
-                        </div>
-                    )}
-                </div>
-                {hasProjection && (
-                    <div style={{ marginTop: 20, paddingTop: 20, borderTop: '1px solid #f1f5f9' }}>
-                        <p style={{ fontSize: 11, fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 16, display: 'flex', alignItems: 'center', gap: 6 }}>
-                            <TrendingUp size={12} /> Projected at Lock-in Maturity{caseData.lock_in_period ? ` (${caseData.lock_in_period}yr lock-in)` : ''}
-                        </p>
-                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 12 }}>
-                            {[
-                                { label: 'Remaining Balance', value: caseData.projected_remaining_balance },
-                                { label: 'Gross Commission', value: caseData.projected_gross_commission },
-                                { label: 'Your Income', value: caseData.projected_agent_income },
-                                { label: 'TLC Income', value: caseData.projected_tlc_income },
-                            ].map(({ label, value }) => (
-                                <div key={label} style={{ background: '#f8fafc', borderRadius: 10, padding: 14 }}>
-                                    <p style={{ fontSize: 11, color: '#94a3b8', marginBottom: 4 }}>{label}</p>
-                                    <p style={{ fontSize: 14, fontWeight: 700, color: '#0f172a' }}>{value ? formatCurrency(value) : '—'}</p>
+            <SectionCard title="Follow-up & Projection" icon={Calendar}>
+                <InfoGrid>
+                    <Info icon={Calendar} label="Follow-up Date" value={c.follow_up_date ? formatDate(c.follow_up_date) : null} />
+                    {c.followup_preference && <Info icon={UserCheck} label="Follow-up Handled By" value={c.followup_preference === 'self' ? 'Me (90% / 10% TLC)' : 'TLC (30% / 70% TLC)'} />}
+                </InfoGrid>
+                {c.follow_up_date && !c.followup_completed_at && !c.has_calendar_sync && (
+                    <button type="button" onClick={syncCalendar} disabled={syncing} className="btn-outline mt-4 disabled:opacity-60">
+                        <RefreshCw size={14} className={syncing ? 'animate-spin' : ''} /> {syncing ? 'Syncing…' : 'Sync to Calendar'}
+                    </button>
+                )}
+                {syncMessage && <p role="status" className={`mt-2 text-xs font-medium ${syncMessage.ok ? 'text-emerald-700' : 'text-red-600'}`}>{syncMessage.text}</p>}
+                {c.projected_gross_commission != null && (
+                    <div className="mt-5 pt-5 border-t border-slate-100">
+                        <SubHeading><TrendingUp size={12} /> Projected at Lock-in Maturity{c.lock_in_period ? ` (${c.lock_in_period}yr lock-in)` : ''}</SubHeading>
+                        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                            {([
+                                ['Remaining Balance', c.projected_remaining_balance],
+                                ['Gross Commission', c.projected_gross_commission],
+                                ['Your Income', c.projected_agent_income],
+                                ['TLC Income', c.projected_tlc_income],
+                            ] as const).map(([label, value]) => (
+                                <div key={label} className="rounded-lg bg-slate-50 p-3.5">
+                                    <p className="text-xs text-slate-500 mb-1">{label}</p>
+                                    <p className="text-sm font-bold text-slate-900">{value != null ? money(value) : '—'}</p>
                                 </div>
                             ))}
                         </div>
                     </div>
                 )}
-            </Section>
+            </SectionCard>
 
-            {/* Notes */}
-            {caseData.notes && (
-                <Section title="Notes">
-                    <p style={{ fontSize: 14, color: '#374151', lineHeight: 1.7, whiteSpace: 'pre-wrap' }}>{caseData.notes}</p>
-                </Section>
-            )}
+            {c.notes && <SectionCard title="Notes" icon={StickyNote}><p className="text-sm text-slate-700 leading-relaxed whitespace-pre-wrap wrap-anywhere">{c.notes}</p></SectionCard>}
 
-            {/* Documents */}
-            <Section title="Documents">
-                {caseData.documents.length === 0 ? (
-                    <p style={{ fontSize: 14, color: '#94a3b8' }}>No documents attached.</p>
-                ) : (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                        {caseData.documents.map(doc => (
-                            <a
-                                key={doc.id}
-                                href={doc.file_url}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="pressable"
-                                style={{
-                                    display: 'flex', alignItems: 'center', gap: 12,
-                                    padding: '12px 14px', borderRadius: 10,
-                                    border: '1px solid #e2e8f0', textDecoration: 'none',
-                                }}
-                                onMouseEnter={e => {
-                                    e.currentTarget.style.borderColor = '#34d399'
-                                    e.currentTarget.style.background = '#f0fdf4'
-                                }}
-                                onMouseLeave={e => {
-                                    e.currentTarget.style.borderColor = '#e2e8f0'
-                                    e.currentTarget.style.background = 'transparent'
-                                }}
-                            >
-                                <FileText size={16} color="#94a3b8" style={{ flexShrink: 0 }} />
-                                <div style={{ flex: 1, minWidth: 0 }}>
-                                    <p style={{ fontSize: 14, fontWeight: 600, color: '#374151', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{doc.file_name}</p>
-                                    <p style={{ fontSize: 11, color: '#94a3b8', marginTop: 2 }}>{formatDate(doc.created_at)}</p>
-                                </div>
+            <SectionCard title="Documents" icon={FolderOpen}>
+                {c.documents.length === 0 ? <p className="text-sm text-slate-500">No documents attached.</p> : (
+                    <div className="flex flex-col gap-2">
+                        {c.documents.map(doc => (
+                            <a key={doc.id} href={doc.file_url} target="_blank" rel="noopener noreferrer"
+                                className="pressable flex items-center gap-3 min-h-14 px-3.5 py-2.5 rounded-lg border border-slate-200 hover:border-emerald-400 hover:bg-emerald-50 transition-colors">
+                                <FileText size={16} className="text-slate-400 shrink-0" />
+                                <span className="min-w-0">
+                                    <span className="block text-sm font-semibold text-slate-700 truncate">{doc.file_name}</span>
+                                    <span className="block text-xs text-slate-500">{formatDate(doc.created_at)}</span>
+                                </span>
                             </a>
                         ))}
                     </div>
                 )}
-            </Section>
+            </SectionCard>
 
-            {/* Activity Log */}
-            <Section title="Activity Log">
-                {caseData.activity_logs.length === 0 ? (
-                    <p style={{ fontSize: 14, color: '#94a3b8' }}>No activity recorded.</p>
-                ) : (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 0 }}>
-                        {caseData.activity_logs.map((log, idx) => (
-                            <div key={log.id} style={{ display: 'flex', gap: 12 }}>
-                                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-                                    <div style={{
-                                        width: 28, height: 28, borderRadius: '50%',
-                                        background: '#ecfdf5', border: '2px solid #a7f3d0',
-                                        display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
-                                    }}>
-                                        <Activity size={12} color="#059669" />
-                                    </div>
-                                    {idx < caseData.activity_logs.length - 1 && (
-                                        <div style={{ width: 2, flex: 1, background: '#e2e8f0', marginTop: 4 }} />
-                                    )}
-                                </div>
-                                <div style={{ paddingBottom: 20, minWidth: 0 }}>
-                                    <p style={{ fontSize: 14, fontWeight: 600, color: '#374151' }}>{formatAction(log.action)}</p>
-                                    <p style={{ fontSize: 12, color: '#94a3b8', marginTop: 3 }}>{formatDate(log.created_at)}</p>
-                                </div>
-                            </div>
+            <SectionCard title="Activity Log" icon={Activity}>
+                {c.activity_logs.length === 0 ? <p className="text-sm text-slate-500">No activity recorded.</p> : (
+                    <ol className="flex flex-col">
+                        {c.activity_logs.map((log, i) => (
+                            <li key={log.id} className="flex gap-3">
+                                <span className="flex flex-col items-center">
+                                    <span className="w-7 h-7 rounded-full bg-emerald-50 border-2 border-emerald-200 flex items-center justify-center shrink-0"><Activity size={12} className="text-[#059669]" /></span>
+                                    {i < c.activity_logs.length - 1 && <span className="w-0.5 flex-1 bg-slate-200 mt-1" />}
+                                </span>
+                                <span className="pb-5 min-w-0">
+                                    <span className="block text-sm font-semibold text-slate-700">{formatAction(log.action)}</span>
+                                    <span className="block text-xs text-slate-500 mt-0.5">{formatDate(log.created_at)}</span>
+                                </span>
+                            </li>
                         ))}
-                    </div>
+                    </ol>
                 )}
-            </Section>
+            </SectionCard>
+        </div>
+    )
+}
+
+function CaseSkeleton() {
+    return (
+        <div className="max-w-3xl mx-auto flex flex-col gap-5" aria-busy="true" aria-label="Loading this case">
+            <Skeleton height={18} width={90} radius={6} />
+            <Skeleton height={34} width={240} radius={8} />
+            <Skeleton height={130} radius={14} />
+            <Skeleton height={150} radius={14} />
+            <Skeleton height={220} radius={14} />
         </div>
     )
 }
 
 export default function CaseDetailPage() {
-    return (
-        <Suspense fallback={
-            <div className="card" style={{ padding: 56, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                <Spinner size="md" color="#059669" label="Loading…" />
-            </div>
-        }>
-            <CaseDetailContent />
-        </Suspense>
-    )
+    return <Suspense fallback={<CaseSkeleton />}><CaseDetailContent /></Suspense>
 }

@@ -1,98 +1,43 @@
-'use client';
+'use client'
 
-import { ArrowRight, TrendingUp } from 'lucide-react';
-import Spinner from '@/components/shared/Spinner';
+import type { ReactNode } from 'react'
+import { COMMISSION_STATUS_CONFIG, money, type Earnings } from '@/lib/property/caseDisplay'
+import type { PropertyCommissionStatus } from '@/lib/types/property'
 
-interface CommissionHeroProps {
-  total: number;
-  pending: number;
-  confirmed: number;
-  paid: number;
-  loading?: boolean;
-  onViewEarnings?: () => void;
-}
+const PARTS: PropertyCommissionStatus[] = ['pending', 'confirmed', 'paid']
 
-function fmt(n: number) {
-  return n.toLocaleString('en-SG', { style: 'currency', currency: 'SGD', maximumFractionDigits: 0 });
-}
-
-export default function CommissionHero({
-  total,
-  pending,
-  confirmed,
-  paid,
-  loading = false,
-  onViewEarnings,
-}: CommissionHeroProps) {
-  return (
-    <div
-      className="card"
-      style={{
-        padding: '28px 32px',
-        borderLeft: '4px solid #059669',
-        marginBottom: 20,
-      }}
-    >
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <TrendingUp size={16} color="#059669" />
-          <span className="metric-label" style={{ color: '#059669' }}>Your Earnings</span>
-        </div>
-        {onViewEarnings && (
-          <button
-            onClick={onViewEarnings}
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 5,
-              background: 'none',
-              border: 'none',
-              cursor: 'pointer',
-              color: '#059669',
-              fontWeight: 600,
-              fontSize: 13,
-              padding: 0,
-            }}
-          >
-            View Earnings <ArrowRight size={14} />
-          </button>
-        )}
-      </div>
-      {loading ? (
-        <Spinner size="md" color="#059669" label="Loading earnings…" />
-      ) : (
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '32px 48px', alignItems: 'flex-end' }}>
-          <div>
-            <div
-              style={{
-                fontSize: 'clamp(2rem, 5vw, 3rem)',
-                fontWeight: 800,
-                color: '#0f172a',
-                letterSpacing: '-0.04em',
-                lineHeight: 1,
-                marginBottom: 6,
-              }}
-            >
-              {fmt(total)}
+/**
+ * The agent's commission: the total and the three parts it is made of (they
+ * always add up). `earnings` null = not every case is loaded yet: dashes, never
+ * a total that is too low. Used by the Dashboard and Earnings.
+ */
+export default function CommissionHero({ earnings, note, action }: { earnings: Earnings | null; note?: string; action?: ReactNode }) {
+    const show = (n?: number) => (n == null ? '–' : money(n))
+    return (
+        <section className="card p-5 sm:p-6" style={{ borderLeft: '4px solid #059669' }}>
+            <div className="flex items-start justify-between gap-3 flex-wrap">
+                <div>
+                    <p className="metric-label">Total commission (your share)</p>
+                    <p className="metric-value mt-2 text-[#0f172a]">{show(earnings?.total)}</p>
+                    {note && <p className="text-xs text-slate-500 mt-2">{note}</p>}
+                </div>
+                {action}
             </div>
-            <div className="metric-label">Total Portfolio</div>
-          </div>
-          <div style={{ display: 'flex', gap: 36, flexWrap: 'wrap' }}>
-            <div>
-              <div style={{ fontSize: 22, fontWeight: 700, color: '#d97706', letterSpacing: '-0.02em', lineHeight: 1, marginBottom: 5 }}>
-                {fmt(pending)}
-              </div>
-              <div className="metric-label">Pending</div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 mt-5">
+                {PARTS.map(p => {
+                    const cfg = COMMISSION_STATUS_CONFIG[p]
+                    return (
+                        <div key={p} className="rounded-xl bg-slate-50 border border-slate-100 px-4 py-3 flex sm:block items-center justify-between gap-3">
+                            <p className="text-xs font-semibold text-slate-500 flex items-center gap-1.5">
+                                <span className="w-2 h-2 rounded-full shrink-0" style={{ background: cfg.dot }} /> {cfg.label}
+                            </p>
+                            <p className="text-lg sm:text-xl font-extrabold sm:mt-1.5 leading-none tracking-tight" style={{ color: earnings ? cfg.color : '#cbd5e1' }}>
+                                {show(earnings?.[p])}
+                            </p>
+                        </div>
+                    )
+                })}
             </div>
-            <div>
-              <div style={{ fontSize: 22, fontWeight: 700, color: '#059669', letterSpacing: '-0.02em', lineHeight: 1, marginBottom: 5 }}>
-                {fmt(paid)}
-              </div>
-              <div className="metric-label">Paid Out</div>
-            </div>
-          </div>
-        </div>
-      )}
-    </div>
-  );
+        </section>
+    )
 }

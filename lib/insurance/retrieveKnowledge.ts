@@ -18,7 +18,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { embedText } from '@/lib/insurance/embed'
 import { rankArticles, type Confidence } from '@/lib/insurance/knowledgeRank'
 
-const SELECT = 'id, title, content, category, tags, case_types, source, checked_by, checked_on'
+const SELECT = 'id, title, content, category, tags, case_types, source, checked_by, checked_on, source_changed_at'
 
 const STOP_WORDS = new Set([
     'what', 'is', 'the', 'a', 'an', 'my', 'for', 'of', 'to', 'in', 'on', 'at',
@@ -37,6 +37,8 @@ export interface RetrievedArticle {
     source?: string | null
     checked_by?: string | null
     checked_on?: string | null
+    /** Its official page changed and nobody has checked it since. */
+    source_changed_at?: string | null
 }
 
 export type RetrievalMode = 'semantic' | 'fulltext' | 'substring' | 'none'

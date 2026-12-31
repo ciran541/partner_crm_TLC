@@ -18,10 +18,9 @@ const CASE_TYPES: {
 interface Props {
     value: PropertyCaseType | null
     onChange: (v: PropertyCaseType) => void
-    error?: string
 }
 
-export default function CaseTypeSelector({ value, onChange, error }: Props) {
+export default function CaseTypeSelector({ value, onChange }: Props) {
     return (
         <div>
             <div className="grid grid-cols-2 gap-3">
@@ -31,6 +30,7 @@ export default function CaseTypeSelector({ value, onChange, error }: Props) {
                         <button
                             key={type}
                             type="button"
+                            aria-pressed={selected}
                             onClick={() => onChange(type)}
                             className={`pressable p-4 rounded-xl border-2 text-left transition-all ${
                                 selected
@@ -40,7 +40,7 @@ export default function CaseTypeSelector({ value, onChange, error }: Props) {
                         >
                             <Icon size={20} color={selected ? '#059669' : '#94a3b8'} />
                             <p className={`text-sm font-semibold mt-2 ${selected ? 'text-emerald-800' : 'text-slate-700'}`}>{label}</p>
-                            <p className={`text-xs mt-0.5 ${selected ? 'text-emerald-600' : 'text-slate-400'}`}>{description}</p>
+                            <p className={`text-xs mt-0.5 ${selected ? 'text-emerald-700' : 'text-slate-500'}`}>{description}</p>
                         </button>
                     )
                 })}

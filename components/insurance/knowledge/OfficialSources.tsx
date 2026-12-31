@@ -8,6 +8,7 @@ import type { OfficialPage, OfficialSite } from '@/lib/insurance/officialSources
 import type { KnowledgeArticle } from '@/lib/types/knowledge'
 import Spinner from '@/components/shared/Spinner'
 import DraftReview from '@/components/insurance/knowledge/DraftReview'
+import { citesPage } from '@/lib/insurance/knowledgeRecheck'
 import { suggestDays } from '@/lib/insurance/officialEvidence'
 import { calculatorsForPage } from '@/lib/insurance/calculatorGuide'
 import { runCalc, type CalcKind } from '@/lib/insurance/knowledgeCalc'
@@ -33,11 +34,11 @@ async function call(body: Record<string, unknown>) {
 
 /** What a check found, in words. */
 function outcome(r: { outcome: string; drafts?: number; dropped?: number; error?: string }): Alert {
-    const drafts = r.drafts ? ` ${r.drafts} draft${r.drafts === 1 ? '' : 's'} written: tap Review drafts.` : ''
+    const drafts = r.drafts ? ` ${r.drafts} draft${r.drafts === 1 ? '' : 's'} written: tap Review.` : ''
     const dropped = r.dropped ? ` ${r.dropped} left out (figure not on the page, or already in HUB).` : ''
     if (r.outcome === 'failed' || r.outcome === 'blocked') return { type: 'error', message: r.error ?? "Couldn't read the page." }
     if (r.error) return { type: 'error', message: r.error }
-    if (r.outcome === 'changed') return { type: 'error', message: `The page has changed. Its articles are hidden from agents until checked again.${drafts}` }
+    if (r.outcome === 'changed') return { type: 'error', message: `The page has changed. Check its articles again: until then agents don't see HUB's, and see a warning on TLC's own.${drafts}` }
     return { type: 'success', message: (r.outcome === 'first' ? 'Page read.' : 'No change on the page.') + drafts + dropped }
 }
 
@@ -69,7 +70,7 @@ export default function OfficialSources({ articles, onChanged, onOpenCalculator 
             const json = await call(body)
             const a = done?.(json) ?? null
             if (a) setAlert(a)
-            if (json.result?.drafts) onChanged()
+            if (json.result?.drafts || json.result?.outcome === 'changed') onChanged()
             await load()
             setBusy(null)
             return true
@@ -83,11 +84,13 @@ export default function OfficialSources({ articles, onChanged, onOpenCalculator 
 
     const siteOf = (pageId: string | null | undefined) => data.sites.find(s => s.id === data.pages.find(p => p.id === pageId)?.site_id)
     const inScope = (pageId: string | null | undefined) => siteId === 'all' || siteOf(pageId)?.id === siteId
-    // Changed pages' articles first: agents can't see those right now.
-    const toReview = articles.filter(a => a.official_page_id && a.status === 'draft')
+    // TLC's own articles are tied to a page by their source link, and only listed when it changed.
+    const pagesOf = (a: KnowledgeArticle) => (a.official_page_id ? [a.official_page_id] : data.pages.filter(p => citesPage(a.source, p.url)).map(p => p.id))
+    // Changed pages' articles first: agents don't see those, or see a warning on them.
+    const toReview = articles.filter(a => (a.official_page_id ? a.status === 'draft' : a.source_changed_at && pagesOf(a).length > 0))
         .sort((a, b) => Number(!!b.source_changed_at) - Number(!!a.source_changed_at))
     const sections = Object.fromEntries(data.pages.map(p => [p.id, `${siteOf(p.id)?.name ?? ''} · ${p.section || p.title || 'Page'}`]))
-    const scopedReview = toReview.filter(a => inScope(a.official_page_id))
+    const scopedReview = toReview.filter(a => pagesOf(a).some(inScope))
     const pages = data.pages.filter(p => inScope(p.id))
     const readable = (p: Page) => !!data.sites.find(s => s.id === p.site_id)?.bots_allowed
     const unread = pages.filter(p => p.status === 'new' && readable(p))
@@ -124,7 +127,7 @@ export default function OfficialSources({ articles, onChanged, onOpenCalculator 
 
             <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="Filter by website">
                 {[{ id: 'all', name: 'All websites' }, ...data.sites].map(s => {
-                    const n = s.id === 'all' ? toReview.length : toReview.filter(a => siteOf(a.official_page_id)?.id === s.id).length
+                    const n = s.id === 'all' ? toReview.length : toReview.filter(a => pagesOf(a).some(id => siteOf(id)?.id === s.id)).length
                     return (
                         <button key={s.id} role="tab" aria-selected={siteId === s.id} onClick={() => setSiteId(s.id)}
                             className={`min-h-11 px-4 rounded-full border text-sm font-semibold inline-flex items-center gap-2 ${siteId === s.id ? 'bg-[#052d4a] border-[#052d4a] text-white' : 'bg-white border-slate-200 text-slate-700'}`}>
@@ -139,11 +142,11 @@ export default function OfficialSources({ articles, onChanged, onOpenCalculator 
             <div className="grid sm:grid-cols-3 gap-3">
                 <div className={`rounded-2xl border p-4 flex flex-col gap-3 ${scopedReview.length ? 'border-sky-200 bg-sky-50/60' : 'border-slate-200 bg-white'}`}>
                     <div>
-                        <p className="text-xs font-bold uppercase tracking-wide text-slate-500">Drafts to review</p>
+                        <p className="text-xs font-bold uppercase tracking-wide text-slate-500">To review</p>
                         <p className="text-3xl font-extrabold text-[#052d4a] tabular-nums">{scopedReview.length}</p>
-                        {scopedReview.some(a => a.source_changed_at) && <p className="text-xs text-amber-700">{scopedReview.filter(a => a.source_changed_at).length} from changed pages, hidden from agents until checked</p>}
+                        {scopedReview.some(a => a.source_changed_at) && <p className="text-xs text-amber-700">{scopedReview.filter(a => a.source_changed_at).length} from changed pages: check these first</p>}
                     </div>
-                    <button disabled={!scopedReview.length} onClick={() => setReview(scopedReview)} className={`${PRIMARY} mt-auto inline-flex items-center justify-center gap-2`}><ClipboardCheck size={16} /> Review drafts</button>
+                    <button disabled={!scopedReview.length} onClick={() => setReview(scopedReview)} className={`${PRIMARY} mt-auto inline-flex items-center justify-center gap-2`}><ClipboardCheck size={16} /> Review</button>
                 </div>
                 <div className="rounded-2xl border border-slate-200 bg-white p-4 flex flex-col gap-3">
                     <div>
@@ -199,7 +202,7 @@ export default function OfficialSources({ articles, onChanged, onOpenCalculator 
                         ) : (
                             <ul className="divide-y divide-slate-100">
                                 {own.map(p => <PageRow key={p.id} p={p} readable={site.bots_allowed} busy={busy} run={run} onOpenCalculator={onOpenCalculator}
-                                    onReview={() => setReview(toReview.filter(a => a.official_page_id === p.id))} />)}
+                                    onReview={() => setReview(toReview.filter(a => pagesOf(a).includes(p.id)))} />)}
                             </ul>
                         )}
                     </section>
@@ -241,7 +244,7 @@ function PageRow({ p, readable, busy, run, onReview, onOpenCalculator }: {
             </p>
             {p.error && p.status !== 'ok' && <p className="text-sm text-red-600">{p.error}</p>}
             {p.status === 'changed' && (
-                <p className="text-sm text-amber-800">Agents don&apos;t see this page&apos;s answers until they&apos;re checked again. Tap <b>Review</b>.</p>
+                <p className="text-sm text-amber-800">Until they&apos;re checked again, agents don&apos;t see HUB&apos;s answers from this page, and see a warning on TLC&apos;s own. Tap <b>Review</b>.</p>
             )}
             {p.status === 'changed' && calculatorsForPage(p.url, p.section).length > 0 && (
                 <p className="text-sm text-amber-800">
